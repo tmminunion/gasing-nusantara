@@ -231,6 +231,34 @@ func spawn_sparks(pos: Vector3, count: int = 16, is_telak: bool = false) -> void
 		})
 
 
+func spawn_wood_chips(pos: Vector3, count: int = 8) -> void:
+	for i in range(count):
+		var mi := MeshInstance3D.new()
+		mi.mesh = _spark_mesh
+		var m := StandardMaterial3D.new()
+		var col := Color(0.68, 0.44, 0.22) if (i % 2 == 0) else Color(0.86, 0.66, 0.38)
+		m.albedo_color = col
+		m.roughness = 0.85
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mi.material_override = m
+		mi.position = pos
+		var sc: float = randf_range(0.55, 1.05)
+		mi.scale = Vector3(sc, sc, sc * 0.8)
+		add_child(mi)
+		var ang: float = randf() * TAU
+		var spd: float = randf_range(1.8, 4.8)
+		_particles.append({
+			"node": mi,
+			"mat": m,
+			"vel": Vector3(cos(ang) * spd, randf_range(1.6, 4.2), sin(ang) * spd),
+			"gravity": -13.5,
+			"grow": -0.2,
+			"life": 0.0,
+			"max_life": randf_range(0.24, 0.42),
+			"orient_vel": true
+		})
+
+
 func spawn_shockwave(pos: Vector3, col: Color, max_radius: float = 2.2) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _ring_mesh
@@ -276,9 +304,10 @@ func _process(delta: float) -> void:
 			v.y += float(p["gravity"]) * delta
 			p["vel"] = v
 			node.position += v * delta
-			if node.position.y < 0.03:
-				node.position.y = 0.03
-				v.y = absf(v.y) * 0.25
+			var floor_y: float = GasingBody.bowl_y(Vector2(node.position.x, node.position.z).length()) + 0.04
+			if node.position.y < floor_y:
+				node.position.y = floor_y
+				v.y = absf(v.y) * 0.28
 				p["vel"] = v
 			if bool(p["orient_vel"]) and v.length_squared() > 0.04:
 				node.look_at(node.position + v, Vector3.UP)

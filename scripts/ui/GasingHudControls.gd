@@ -31,6 +31,7 @@ var _joy_knob: Vector2 = Vector2(126.0, 578.0)
 # Visual state updated from MatchController
 var is_launch_phase: bool = true
 var bar_value: float = 0.0
+var bar_rival_value: float = -1.0
 var bar_sweet_lo: float = 0.76
 var bar_sweet_hi: float = 0.92
 var bar_label_top: String = "KUAT"
@@ -305,6 +306,18 @@ func _draw_full_height_power_bar() -> void:
 			var star_y: float = (y_hi + y_lo) * 0.5 + 6.0
 			draw_string(font, Vector2(r.position.x - 24.0, star_y), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.88, 0.28))
 
+	# Rival RPM marker overlay (during live duel so player compares RPM at a single glance!)
+	if bar_mode_rpm and bar_rival_value >= 0.0:
+		var rv: float = clampf(bar_rival_value, 0.0, 1.0)
+		var ry: float = inner.end.y - inner.size.y * rv
+		draw_line(Vector2(r.position.x - 4.0, ry), Vector2(r.end.x + 2.0, ry), Color(1.0, 0.28, 0.20, 0.95), 3.2, true)
+		var tri := PackedVector2Array([
+			Vector2(r.position.x - 2.0, ry),
+			Vector2(r.position.x - 13.0, ry - 6.0),
+			Vector2(r.position.x - 13.0, ry + 6.0)
+		])
+		draw_colored_polygon(tri, Color(1.0, 0.30, 0.22, 0.96))
+
 	# Glowing horizontal needle indicator
 	var needle_y: float = inner.end.y - fill_h
 	draw_line(Vector2(r.position.x + 2.0, needle_y), Vector2(r.end.x - 2.0, needle_y), Color(1.0, 1.0, 1.0, 0.96), 4.0, true)
@@ -348,7 +361,7 @@ func _draw_glass_joystick() -> void:
 
 	var f := ThemeDB.fallback_font
 	if f != null:
-		var lbl: String = "BIDIK" if is_launch_phase else "ARAHKAN"
+		var lbl: String = "BIDIK" if is_launch_phase else "MIRING"
 		var sz := f.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
 		draw_string(f, Vector2(jc.x - sz.x * 0.5, jc.y + jr + 20.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.95, 0.80, 0.90))
 

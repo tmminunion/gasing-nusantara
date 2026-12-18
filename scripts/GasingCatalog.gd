@@ -122,7 +122,7 @@ const PAKUS: Array = [
 	{
 		"id": "kuningan_tempa",
 		"name": "Paku Kuningan Tempa",
-		"desc": "Mencengkeram tanah liat untuk bantingan pangkah eksplosif & anti-ring-out.",
+		"desc": "Mencengkeram tanah liat untuk bantingan pangkah eksplosif & pantulan dinding kokoh.",
 		"price": 240,
 		"friction_mult": 0.90,
 		"pangkah_mult": 1.15,

@@ -1,8 +1,10 @@
 class_name GasingBody
 extends Node3D
 
-# GasingBody.gd — Simulasi fisika giroskopik & pangkah realistis di Arena Mangkok Kerucut Nusantara.
+# GasingBody.gd — Simulasi fisika giroskopik NYATA & adu bebas berulang di Arena Mangkok Kerucut Nusantara.
 # Permukaan kerucut presisi (identik dengan Sculta arena_gelanggang.glb): y(r) = 0.085*r + 0.025*r^2
+# v1.2.0: Dinding mangkok = bumper pantul penuh (TIDAK ada kalah mental/Ring-Out!),
+# micro-hop 3D saat bentrok keras, spin-gear tangential ricochet, & fase sekarat klotok-klotok!
 
 enum State {
 	IDLE,
@@ -13,8 +15,7 @@ enum State {
 }
 
 const ARENA_PASANG_RADIUS := 2.05
-const ARENA_OUT_RADIUS := 4.80
-const ARENA_WALL_RADIUS := 5.36
+const ARENA_WALL_RADIUS := 5.34
 
 var is_player: bool = true
 var stats: Dictionary = {}
@@ -28,20 +29,25 @@ var role_defense_mult: float = 1.0
 var vel: Vector2 = Vector2.ZERO
 var rpm: float = 0.0
 var max_rpm: float = 3100.0
+var spin_dir: float = 1.0  # +1.0 CW / -1.0 CCW (dipengaruhi kurva lemparan)
 var tilt_angle: float = 0.0
 var precession_phase: float = 0.0
 var spin_time: float = 0.0
-var is_ring_out: bool = false
 var fall_dir: Vector2 = Vector2(1.0, 0.0)
 var impact_cooldown: float = 0.0
+var wall_hit_cd: float = 0.0
 var has_landed_impact: bool = false
 var serbu_timer: float = 0.0
+
+# 3D vertical micro-hop during hard clashes & wall bounces!
+var hop_y: float = 0.0
+var hop_vy: float = 0.0
 
 # Airborne parabolic throw parameters
 var _air_start: Vector3 = Vector3.ZERO
 var _air_end: Vector3 = Vector3.ZERO
-var _air_height: float = 2.85
-var _air_duration: float = 0.48
+var _air_height: float = 2.65
+var _air_duration: float = 0.46
 var _air_t: float = 0.0
 var _air_landing_vel: Vector2 = Vector2.ZERO
 var _air_launch_rpm: float = 2800.0
@@ -55,10 +61,12 @@ var model_root: Node3D
 var base_ring: MeshInstance3D
 var spin_aura: MeshInstance3D
 var _scrape_sfx_cd: float = 0.0
+var _chatter_cd: float = 0.0
 
 signal landed(body: GasingBody, pos: Vector3, is_pangkah: bool)
-signal ring_out(body: GasingBody)
-signal knocked_down(body: GasingBody)
+signal wall_hit(body: GasingBody, pos: Vector3, speed: float)
+signal rim_scraped(body: GasingBody, pos: Vector3, intensity: float)
+signal toppled(body: GasingBody)
 
 
 static func bowl_y(r: float) -> float:
@@ -78,6 +86,9 @@ func setup(p_is_player: bool, p_stats: Dictionary) -> void:
 	role_attack_mult = 1.0
 	role_defense_mult = 1.0
 	serbu_timer = 0.0
+	hop_y = 0.0
+	hop_vy = 0.0
+	spin_dir = 1.0
 
 	for ch in get_children():
 		ch.queue_free()
@@ -100,7 +111,7 @@ func setup(p_is_player: bool, p_stats: Dictionary) -> void:
 	base_ring = MeshInstance3D.new()
 	var torus_m := TorusMesh.new()
 	var r: float = float(stats.get("radius", 0.48))
-	torus_m.inner_radius = r * 0.92
+	torus_m.inner_radius = r * 0.90
 	torus_m.outer_radius = r * 1.08
 	torus_m.rings = 28
 	torus_m.ring_segments = 8
@@ -156,6 +167,29 @@ func is_alive() -> bool:
 	return state == State.AIRBORNE or state == State.SPINNING
 
 
+func is_wobbling_hard() -> bool:
+	return state == State.SPINNING and (tilt_angle >= 0.42 or rpm <= 560.0)
+
+
+func get_status_text() -> String:
+	match state:
+		State.IDLE:
+			return "SIAP"
+		State.AIRBORNE:
+			return "MELESAT"
+		State.SPINNING:
+			if rpm <= 440.0 or tilt_angle >= 0.48:
+				return "SEKARAT!"
+			if rpm <= 960.0 or tilt_angle >= 0.24:
+				return "OLENG"
+			return "TIDUR LELAP"
+		State.FALLING:
+			return "TUMBANG!"
+		State.STOPPED:
+			return "BERHENTI"
+	return ""
+
+
 func place_spinning(pos_xz: Vector2, start_rpm: float, initial_vel: Vector2 = Vector2.ZERO) -> void:
 	position = Vector3(pos_xz.x, bowl_y(pos_xz.length()), pos_xz.y)
 	vel = initial_vel
@@ -163,7 +197,8 @@ func place_spinning(pos_xz: Vector2, start_rpm: float, initial_vel: Vector2 = Ve
 	tilt_angle = 0.03
 	precession_phase = randf() * TAU
 	spin_time = 0.0
-	is_ring_out = pos_xz.length() > ARENA_OUT_RADIUS
+	hop_y = 0.0
+	hop_vy = 0.0
 	has_landed_impact = true
 	state = State.SPINNING
 	_update_visual_transform(0.0)
@@ -175,75 +210,84 @@ func launch_throw(
 	launch_rpm: float,
 	is_pangkah: bool,
 	curve_bias: float = 0.0,
-	forward_skid: float = 2.4
+	forward_skid: float = 3.2
 ) -> void:
 	var land_y: float = bowl_y(target_xz.length())
 	_air_start = start_pos
 	_air_end = Vector3(target_xz.x, land_y, target_xz.y)
 	_is_pangkah_throw = is_pangkah
-	_air_height = 2.60 if is_pangkah else 2.25
-	_air_duration = 0.44 if is_pangkah else 0.50
+	_air_height = 2.55 if is_pangkah else 2.25
+	_air_duration = 0.42 if is_pangkah else 0.48
 	_air_t = 0.0
 	_air_launch_rpm = launch_rpm
 	rpm = launch_rpm * 0.85
+	spin_dir = -1.0 if curve_bias < -0.15 else 1.0
 
 	var flat_dir: Vector2 = Vector2(_air_end.x - _air_start.x, _air_end.z - _air_start.z)
 	var dist: float = flat_dir.length()
 	var dir_norm: Vector2 = flat_dir.normalized() if dist > 0.05 else Vector2(0.0, -1.0)
 	var perp: Vector2 = Vector2(-dir_norm.y, dir_norm.x)
-	_air_curve_offset = perp * curve_bias * 1.40
+	_air_curve_offset = perp * curve_bias * 1.35
 
-	# Initial velocity carries inward/tangential glide along the cone bowl!
-	_air_landing_vel = dir_norm * forward_skid + perp * (curve_bias * 1.65)
+	# Initial velocity carries energetic tangential & inward sweep along the cone bowl!
+	var natural_swirl: float = curve_bias * 2.15 + (0.95 if is_player else -0.95)
+	_air_landing_vel = dir_norm * forward_skid + perp * natural_swirl
 	vel = Vector2.ZERO
-	tilt_angle = 0.12 if is_pangkah else 0.06
+	tilt_angle = 0.11 if is_pangkah else 0.06
 	precession_phase = randf() * TAU
 	spin_time = 0.0
-	is_ring_out = false
+	hop_y = 0.0
+	hop_vy = 0.0
 	has_landed_impact = false
 	position = start_pos
 	state = State.AIRBORNE
 
 
 func apply_lean_steer(steer_xz: Vector2, dt: float) -> void:
+	# Subtle realistic tilt-bias steering (keeps free-spinning physics authentic, not arcade RC!)
 	if state != State.SPINNING or steer_xz.length_squared() < 0.01:
 		return
-	var steer_power: float = 4.6 * clampf(rpm / 2200.0, 0.35, 1.15)
+	var steer_power: float = 2.15 * clampf(rpm / 2200.0, 0.30, 1.08)
 	vel += steer_xz.limit_length(1.0) * steer_power * dt
 
 
 func trigger_serbu(target_xz: Vector2) -> bool:
-	if state != State.SPINNING or rpm < 420.0:
+	if state != State.SPINNING or rpm < 460.0:
 		return false
 	var my_xz := Vector2(position.x, position.z)
 	var delta: Vector2 = target_xz - my_xz
 	var dir: Vector2 = delta.normalized() if delta.length() > 0.05 else (-my_xz.normalized() if my_xz.length() > 0.05 else Vector2(0.0, -1.0))
 	var p_mult: float = float(stats.get("pangkah_mult", 1.0)) * role_attack_mult
-	vel = vel * 0.35 + dir * (7.8 * clampf(p_mult, 0.9, 1.35))
-	rpm = maxf(260.0, rpm - 105.0)
-	serbu_timer = 0.48
+	# Energetic slope-surge lunge toward rival!
+	vel = vel * 0.42 + dir * (7.2 * clampf(p_mult, 0.9, 1.32))
+	rpm = maxf(240.0, rpm - 85.0)
+	serbu_timer = 0.52
 	return true
 
 
 func trigger_imbang() -> bool:
-	if state != State.SPINNING or rpm < 340.0:
+	if state != State.SPINNING or rpm < 320.0:
 		return false
-	tilt_angle *= 0.30
-	# Pull inward slightly if near ring-out danger
+	# Gyroscopic stabilization: dampens wobble & re-centers tip smoothly
+	tilt_angle *= 0.34
 	var pos_xz := Vector2(position.x, position.z)
-	if pos_xz.length() > 2.2:
-		vel = vel * 0.45 - pos_xz.normalized() * 2.6
+	if pos_xz.length() > 2.6:
+		vel = vel * 0.58 - pos_xz.normalized() * 1.8
 	else:
-		vel *= 0.55
-	rpm = maxf(240.0, rpm - 65.0)
+		vel *= 0.68
+	rpm = maxf(200.0, rpm - 55.0)
 	return true
 
 
 func step_physics(dt: float, decay_enabled: bool = true) -> void:
 	if impact_cooldown > 0.0:
 		impact_cooldown = maxf(0.0, impact_cooldown - dt)
+	if wall_hit_cd > 0.0:
+		wall_hit_cd = maxf(0.0, wall_hit_cd - dt)
 	if _scrape_sfx_cd > 0.0:
 		_scrape_sfx_cd = maxf(0.0, _scrape_sfx_cd - dt)
+	if _chatter_cd > 0.0:
+		_chatter_cd = maxf(0.0, _chatter_cd - dt)
 	if serbu_timer > 0.0:
 		serbu_timer = maxf(0.0, serbu_timer - dt)
 
@@ -263,8 +307,8 @@ func step_physics(dt: float, decay_enabled: bool = true) -> void:
 			var floor_y: float = bowl_y(Vector2(px, pz).length())
 			position = Vector3(px, maxf(floor_y, linear_pos.y + arc_y), pz)
 			rpm = lerpf(_air_launch_rpm * 0.80, _air_launch_rpm, t)
-			tilt_angle = lerpf(0.22, 0.05, t)
-			precession_phase += dt * 11.0
+			tilt_angle = lerpf(0.20, 0.05, t)
+			precession_phase += dt * 11.0 * spin_dir
 			_update_visual_transform(dt)
 
 			if t >= 1.0:
@@ -272,6 +316,8 @@ func step_physics(dt: float, decay_enabled: bool = true) -> void:
 				position = Vector3(_air_end.x, bowl_y(end_r), _air_end.z)
 				rpm = _air_launch_rpm
 				vel = _air_landing_vel
+				hop_y = 0.0
+				hop_vy = 0.0
 				state = State.SPINNING
 				has_landed_impact = false
 				emit_signal("landed", self, position, _is_pangkah_throw)
@@ -279,59 +325,74 @@ func step_physics(dt: float, decay_enabled: bool = true) -> void:
 
 		State.SPINNING:
 			if not decay_enabled:
-				precession_phase += dt * 4.5
+				precession_phase += dt * 4.5 * spin_dir
 				_update_visual_transform(dt)
 				return
+
 			spin_time += dt
 			var inertia: float = float(stats.get("inertia", 1.0)) * role_defense_mult
 			var fric_mult: float = float(stats.get("friction_mult", 1.0))
 			var stab_mult: float = float(stats.get("stability_mult", 1.0)) * role_defense_mult
 			var drift_damp: float = float(stats.get("drift_damp", 1.0))
 
-			# 1. Realistic RPM decay
-			var base_loss: float = (62.0 + rpm * 0.015) * fric_mult / maxf(0.65, inertia)
+			# 1. Realistic gradual RPM decay (allows long, dramatic multi-clash battles!)
+			var base_loss: float = (25.0 + rpm * 0.0085) * fric_mult / maxf(0.68, inertia)
 			var wobble_loss: float = 0.0
-			if tilt_angle > 0.22:
-				wobble_loss = pow(tilt_angle - 0.22, 1.8) * 900.0
+			if tilt_angle > 0.20:
+				wobble_loss = pow(tilt_angle - 0.20, 1.75) * 460.0
 			if tilt_angle > 0.44:
-				wobble_loss += 500.0 * (tilt_angle - 0.44)
+				# Wooden rim scraping & chattering against clay cone floor!
+				wobble_loss += 330.0 * (tilt_angle - 0.44)
 				if _scrape_sfx_cd <= 0.0:
-					_scrape_sfx_cd = 0.22
-					SfxManager.play_scrape(clampf(tilt_angle, 0.3, 1.0))
+					_scrape_sfx_cd = 0.20
+					SfxManager.play_scrape(clampf(tilt_angle, 0.35, 1.0))
+					emit_signal("rim_scraped", self, position, clampf(tilt_angle, 0.35, 1.0))
+				if _chatter_cd <= 0.0 and hop_y <= 0.02:
+					_chatter_cd = randf_range(0.14, 0.24)
+					SfxManager.play_rim_chatter(clampf((tilt_angle - 0.38) * 1.4, 0.25, 0.95))
+					hop_vy = maxf(hop_vy, randf_range(0.38, 0.72))
 			rpm = maxf(0.0, rpm - (base_loss + wobble_loss) * dt)
 
-			# 2. Gyroscopic self-righting vs gravity wobble
-			var rpm_norm: float = clampf(rpm / 1500.0, 0.0, 1.8)
-			if rpm > 920.0:
-				var target_tilt: float = lerpf(0.14, 0.015, clampf((rpm - 920.0) / 1400.0, 0.0, 1.0))
-				tilt_angle = lerpf(tilt_angle, target_tilt, clampf(dt * 1.75 * stab_mult, 0.0, 1.0))
+			# 2. Gyroscopic self-righting ("tidur lelap") vs gravity death-wobble!
+			var rpm_norm: float = clampf(rpm / 1600.0, 0.0, 1.8)
+			if rpm > 960.0:
+				var target_tilt: float = lerpf(0.13, 0.015, clampf((rpm - 960.0) / 1500.0, 0.0, 1.0))
+				tilt_angle = lerpf(tilt_angle, target_tilt, clampf(dt * 1.45 * stab_mult, 0.0, 1.0))
 			else:
-				var destabilize: float = (1.0 - rpm / 920.0) * 0.65 / maxf(0.7, stab_mult)
+				var destabilize: float = (1.0 - rpm / 960.0) * 0.56 / maxf(0.70, stab_mult)
 				tilt_angle += destabilize * dt
 
-			var prec_speed: float = lerpf(15.0, 5.5, clampf(rpm_norm, 0.0, 1.0))
-			precession_phase += dt * prec_speed
+			var prec_speed: float = lerpf(16.0, 5.2, clampf(rpm_norm, 0.0, 1.0))
+			precession_phase += dt * prec_speed * spin_dir
 
-			# 3. CONE BOWL GRAVITY FUNNEL — pulls both tops down into the center to guarantee thrilling clashes!
+			# 3. CONE BOWL GRAVITY FUNNEL + Natural Tip-Walk!
 			var pos_xz := Vector2(position.x, position.z)
 			var dist_center: float = pos_xz.length()
 			if dist_center > 0.04:
 				var inward: Vector2 = -pos_xz / dist_center
-				var slope_g: float = 17.5 * bowl_slope(dist_center)
+				var slope_g: float = 19.2 * bowl_slope(dist_center)
 				vel += inward * slope_g * dt
 
-			# Subtle epicyclic wobble walk
-			var wobble_push := Vector2(cos(precession_phase), sin(precession_phase)) * (tilt_angle * 1.35)
+			# Organic epicyclic tip-walk (increases noticeably when wobbling near death!)
+			var walk_mag: float = 0.42 + tilt_angle * 2.15
+			var wobble_push := Vector2(cos(precession_phase), sin(precession_phase)) * walk_mag
 			vel += wobble_push * dt
 
-			# Smooth glide damping on clay cone (low enough so tops orbit & dive repeatedly!)
-			var damp: float = exp(-0.58 * drift_damp * dt)
-			vel *= damp
-			if vel.length() > 13.5:
-				vel = vel.normalized() * 13.5
+			# Separate radial vs tangential damping so tops climb/dive freely yet always spiral into clashes!
+			if dist_center > 0.06:
+				var rad_n: Vector2 = pos_xz / dist_center
+				var tan_n := Vector2(-rad_n.y, rad_n.x)
+				var v_rad: float = vel.dot(rad_n) * exp(-0.34 * drift_damp * dt)
+				var v_tan: float = vel.dot(tan_n) * exp(-0.56 * drift_damp * dt)
+				vel = rad_n * v_rad + tan_n * v_tan
+			else:
+				vel *= exp(-0.42 * drift_damp * dt)
+
+			if vel.length() > 14.0:
+				vel = vel.normalized() * 14.0
 			pos_xz += vel * dt
 
-			# Raised wooden stadium rim collision (if knocked past Ring-Out chalk line!)
+			# 4. WOODEN STADIUM RIM BUMPER — FULL ELASTIC BOUNCE BACK INTO THE BOWL (NO RING-OUT LOSS!)
 			var r_self: float = get_radius()
 			var max_wall: float = ARENA_WALL_RADIUS - r_self
 			if pos_xz.length() > max_wall:
@@ -339,47 +400,67 @@ func step_physics(dt: float, decay_enabled: bool = true) -> void:
 				pos_xz = n * max_wall
 				var vn: float = vel.dot(n)
 				if vn > 0.0:
-					vel -= 1.55 * vn * n
-					rpm = maxf(0.0, rpm - vn * 60.0)
-					tilt_angle += clampf(vn * 0.055, 0.02, 0.24)
-					SfxManager.play_wood_thud(clampf(vn / 6.0, 0.25, 0.9))
+					var tang_w := Vector2(-n.y, n.x)
+					# Bounce cleanly inward + spin-gear tangential deflection off the wooden wall!
+					var spin_kick_w: float = clampf(rpm / 2200.0, 0.3, 1.35) * 1.55 * spin_dir
+					vel = vel - (1.74 * vn) * n + tang_w * spin_kick_w
+					# Realistic minor RPM friction loss on wooden wall hit (NOT instant defeat!)
+					var wall_rpm_loss: float = clampf(vn * 24.0, 16.0, 110.0)
+					rpm = maxf(0.0, rpm - wall_rpm_loss)
+					tilt_angle = minf(0.92, tilt_angle + clampf(vn * 0.030, 0.015, 0.14))
+					if vn > 2.2:
+						hop_vy = maxf(hop_vy, clampf(vn * 0.26, 0.65, 2.0))
+					if wall_hit_cd <= 0.0:
+						wall_hit_cd = 0.14
+						var wpos := Vector3(pos_xz.x, bowl_y(pos_xz.length()) + 0.32, pos_xz.y)
+						emit_signal("wall_hit", self, wpos, vn)
 
-			position = Vector3(pos_xz.x, bowl_y(pos_xz.length()), pos_xz.y)
+			# 5. Vertical 3D micro-hop physics (bounce back onto the clay cone!)
+			if hop_y > 0.0 or hop_vy > 0.0:
+				hop_vy -= 18.5 * dt
+				hop_y += hop_vy * dt
+				if hop_y <= 0.0:
+					hop_y = 0.0
+					if absf(hop_vy) > 1.9:
+						SfxManager.play_wood_thud(clampf(absf(hop_vy) / 6.0, 0.18, 0.58))
+						hop_vy = absf(hop_vy) * 0.20
+					else:
+						hop_vy = 0.0
 
-			# Ring-out check (crossing white outer chalk line r = 4.80 near top of cone!)
-			if not is_ring_out and pos_xz.length() > ARENA_OUT_RADIUS:
-				is_ring_out = true
-				emit_signal("ring_out", self)
+			position = Vector3(pos_xz.x, bowl_y(pos_xz.length()) + hop_y, pos_xz.y)
 
-			# Topple / KO check
-			if rpm <= 185.0 or tilt_angle >= 0.88:
+			# 6. Realistic Stop / Topple Check — ONLY loses when spin runs out & top actually falls!
+			if rpm <= 65.0 or tilt_angle >= 0.98:
 				state = State.FALLING
 				fall_dir = Vector2(cos(precession_phase), sin(precession_phase)).normalized()
-				if vel.length() < 0.8:
+				if vel.length() < 0.9:
 					vel += fall_dir * 0.95
-				SfxManager.play_wood_thud(0.65)
-				emit_signal("knocked_down", self)
+				SfxManager.play_wood_thud(0.72)
+				emit_signal("toppled", self)
 
 			_update_visual_transform(dt)
 			return
 
 		State.FALLING:
-			tilt_angle = lerpf(tilt_angle, 1.36, clampf(dt * 6.5, 0.0, 1.0))
-			rpm = maxf(0.0, rpm - 480.0 * dt)
+			tilt_angle = lerpf(tilt_angle, 1.38, clampf(dt * 5.2, 0.0, 1.0))
+			rpm = maxf(0.0, rpm - 240.0 * dt)
+			if hop_y > 0.0 or hop_vy > 0.0:
+				hop_vy -= 18.5 * dt
+				hop_y = maxf(0.0, hop_y + hop_vy * dt)
 			var pos_xz2 := Vector2(position.x, position.z)
-			if pos_xz2.length() > 0.25:
-				vel -= pos_xz2.normalized() * (4.2 * bowl_slope(pos_xz2.length()) * dt)
-			vel *= exp(-3.0 * dt)
+			if pos_xz2.length() > 0.20:
+				vel -= pos_xz2.normalized() * (5.2 * bowl_slope(pos_xz2.length()) * dt)
+			vel *= exp(-2.4 * dt)
 			pos_xz2 += vel * dt
 			var max_w2: float = ARENA_WALL_RADIUS - get_radius()
 			if pos_xz2.length() > max_w2:
 				pos_xz2 = pos_xz2.normalized() * max_w2
-				vel *= -0.25
+				vel *= -0.30
 			var rest_lift: float = sin(tilt_angle) * get_radius() * 0.42
 			var fy: float = bowl_y(pos_xz2.length())
-			position = Vector3(pos_xz2.x, fy + rest_lift * clampf((tilt_angle - 0.65) / 0.72, 0.0, 1.0), pos_xz2.y)
+			position = Vector3(pos_xz2.x, fy + hop_y + rest_lift * clampf((tilt_angle - 0.65) / 0.72, 0.0, 1.0), pos_xz2.y)
 			_update_visual_transform(dt)
-			if tilt_angle > 1.32 and vel.length() < 0.08 and rpm < 15.0:
+			if tilt_angle > 1.33 and vel.length() < 0.09 and rpm < 12.0:
 				state = State.STOPPED
 			return
 
@@ -390,28 +471,29 @@ func step_physics(dt: float, decay_enabled: bool = true) -> void:
 				spin_aura.visible = false
 
 
-func apply_pangkah_hit(impulse_xz: Vector2, rpm_damage: float, tilt_shock: float) -> void:
+func apply_pangkah_hit(impulse_xz: Vector2, rpm_damage: float, tilt_shock: float, vertical_hop: float = 0.0) -> void:
 	var stab: float = float(stats.get("stability_mult", 1.0)) * role_defense_mult
 	var mass: float = get_mass()
-	vel += impulse_xz / maxf(0.7, mass)
+	vel += impulse_xz / maxf(0.72, mass)
 	rpm = maxf(0.0, rpm - rpm_damage / maxf(0.75, stab * 0.85 + mass * 0.25))
 	tilt_angle = minf(0.95, tilt_angle + tilt_shock / maxf(0.75, stab))
-	precession_phase += randf_range(0.6, 1.8)
+	precession_phase += randf_range(0.55, 1.65) * spin_dir
+	if vertical_hop > 0.05:
+		hop_vy = maxf(hop_vy, vertical_hop / maxf(0.85, mass * 0.9))
 
 
 func _update_visual_transform(dt: float) -> void:
 	if spin_pivot != null:
 		var visual_rad_s: float = clampf((rpm / 60.0) * TAU * 0.34, 0.0, 84.0)
-		spin_pivot.rotate_y(visual_rad_s * dt)
+		spin_pivot.rotate_y(visual_rad_s * dt * spin_dir)
 
 	if tilt_pivot != null:
-		# Blend subtle slope-normal lean + gyroscopic precession wobble
 		var pos_xz := Vector2(position.x, position.z)
 		var slope_lean_x: float = 0.0
 		var slope_lean_z: float = 0.0
 		if state == State.SPINNING and pos_xz.length() > 0.15:
 			var n2: Vector2 = pos_xz.normalized()
-			var sl: float = bowl_slope(pos_xz.length()) * 0.35
+			var sl: float = bowl_slope(pos_xz.length()) * 0.38
 			slope_lean_x = -n2.y * sl
 			slope_lean_z = n2.x * sl
 		var tx: float = sin(precession_phase) * tilt_angle + slope_lean_x
@@ -420,14 +502,25 @@ func _update_visual_transform(dt: float) -> void:
 
 	if base_ring != null:
 		base_ring.visible = (state == State.SPINNING or state == State.AIRBORNE)
-		if state == State.AIRBORNE:
-			var fy: float = bowl_y(Vector2(position.x, position.z).length())
-			base_ring.position.y = (fy - position.y) + 0.03
-		else:
-			base_ring.position.y = 0.03
+		var fy: float = bowl_y(Vector2(position.x, position.z).length())
+		base_ring.position.y = (fy - position.y) + 0.03
+		if state == State.SPINNING:
+			var rm := base_ring.material_override as StandardMaterial3D
+			if rm != null:
+				# Pulse warning amber/red on base halo when wobbling critically!
+				if is_wobbling_hard():
+					var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.022)
+					var base_col := Color(0.20, 0.92, 0.62, 0.78) if is_player else Color(0.98, 0.30, 0.22, 0.78)
+					var warn_col := Color(1.0, 0.82, 0.18, 0.92)
+					rm.albedo_color = base_col.lerp(warn_col, pulse * 0.75)
+					rm.emission = rm.albedo_color
+				else:
+					var normal_col := Color(0.20, 0.92, 0.62, 0.78) if is_player else Color(0.98, 0.30, 0.22, 0.78)
+					rm.albedo_color = normal_col
+					rm.emission = normal_col
 
 	if spin_aura != null:
-		var show_aura: bool = (state == State.SPINNING and (rpm > 2000.0 or serbu_timer > 0.0))
+		var show_aura: bool = (state == State.SPINNING and (rpm > 2050.0 or serbu_timer > 0.0))
 		spin_aura.visible = show_aura
 		if show_aura:
 			var sm := spin_aura.material_override as StandardMaterial3D
@@ -438,7 +531,7 @@ func _update_visual_transform(dt: float) -> void:
 					sm.emission_energy_multiplier = 2.0
 				else:
 					var acc: Color = stats.get("accent", Color(0.95, 0.78, 0.32))
-					var a: float = clampf((rpm - 2000.0) / 1400.0, 0.0, 1.0) * 0.28
+					var a: float = clampf((rpm - 2050.0) / 1400.0, 0.0, 1.0) * 0.26
 					sm.albedo_color = Color(acc.r, acc.g, acc.b, a)
 					sm.emission = acc
 					sm.emission_energy_multiplier = 0.85
@@ -480,7 +573,7 @@ static func resolve_pair_collision(a: GasingBody, b: GasingBody) -> Dictionary:
 	if not (a_dive or b_dive or both_ground):
 		return {"hit": false}
 
-	var hit_radius: float = min_dist * (1.14 if (a_dive or b_dive) else 1.0)
+	var hit_radius: float = min_dist * (1.12 if (a_dive or b_dive) else 1.0)
 	if dist >= hit_radius:
 		return {"hit": false}
 
@@ -488,7 +581,7 @@ static func resolve_pair_collision(a: GasingBody, b: GasingBody) -> Dictionary:
 	var mid_xz := (pa + pb) * 0.5
 	var impact_pos := Vector3(mid_xz.x, bowl_y(mid_xz.length()) + 0.54, mid_xz.y)
 
-	# CASE 1: AIRBORNE DIVE PANGKAH CLASH
+	# CASE 1: AIRBORNE DIVE PANGKAH CLASH (strong opening hit, yet NOT instant KO so battle continues!)
 	if a_dive or b_dive:
 		var atk: GasingBody = a if a_dive else b
 		var def: GasingBody = b if a_dive else a
@@ -501,24 +594,27 @@ static func resolve_pair_collision(a: GasingBody, b: GasingBody) -> Dictionary:
 		var closeness: float = clampf(1.0 - (dist / maxf(0.1, hit_radius)), 0.0, 1.0)
 		var telak: bool = closeness > 0.45
 		var p_mult: float = float(atk.stats.get("pangkah_mult", 1.0)) * atk.role_attack_mult
-		var power: float = (5.4 + closeness * 4.4) * atk.get_mass() * p_mult * clampf(atk.rpm / 2700.0, 0.65, 1.38)
+		var power: float = (4.8 + closeness * 3.8) * atk.get_mass() * p_mult * clampf(atk.rpm / 2700.0, 0.65, 1.32)
+		var tang_d := Vector2(-dir_hit.y, dir_hit.x)
 
 		def.apply_pangkah_hit(
-			dir_hit * power,
-			(420.0 + closeness * 520.0) * p_mult * atk.get_mass(),
-			(0.18 + closeness * 0.28) * p_mult
+			dir_hit * power + tang_d * (1.6 * atk.spin_dir),
+			(210.0 + closeness * 220.0) * p_mult * atk.get_mass(),
+			(0.12 + closeness * 0.16) * p_mult,
+			1.8 + closeness * 1.3
 		)
 
-		var ax: float = def.position.x - dir_hit.x * (min_dist + 0.12)
-		var az: float = def.position.z - dir_hit.y * (min_dist + 0.12)
+		var ax: float = def.position.x - dir_hit.x * (min_dist + 0.14)
+		var az: float = def.position.z - dir_hit.y * (min_dist + 0.14)
 		atk.position = Vector3(ax, bowl_y(Vector2(ax, az).length()), az)
 		atk.state = State.SPINNING
-		atk.rpm = maxf(950.0, atk._air_launch_rpm * 0.90)
-		atk.vel = -dir_hit * (2.6 + closeness * 1.6)
-		atk.tilt_angle = 0.08
+		atk.rpm = maxf(1050.0, atk._air_launch_rpm * 0.92)
+		atk.vel = -dir_hit * (3.2 + closeness * 1.4) - tang_d * (1.4 * atk.spin_dir)
+		atk.hop_vy = 1.4
+		atk.tilt_angle = 0.07
 		atk.has_landed_impact = true
-		atk.impact_cooldown = 0.24
-		def.impact_cooldown = 0.24
+		atk.impact_cooldown = 0.22
+		def.impact_cooldown = 0.22
 		atk.emit_signal("landed", atk, atk.position, true)
 
 		return {
@@ -526,16 +622,20 @@ static func resolve_pair_collision(a: GasingBody, b: GasingBody) -> Dictionary:
 			"telak": telak,
 			"airborne_pangkah": true,
 			"pos": impact_pos,
-			"intensity": clampf(power / 9.5, 0.5, 1.35),
+			"intensity": clampf(power / 8.8, 0.5, 1.35),
 			"attacker": atk,
 			"victim": def
 		}
 
-	# CASE 2: HIGH-ENERGY CONE-BOWL SPIN CLASH!
+	# CASE 2: REALISTIC NEWTONIAN + SPIN-RIM MULTI-CLASH RICOCHET!
+	# Uses exact reduced-mass elastic restitution + spinning rim kick:
+	# - High RPM: energetic climb up the cone slope & occasional wooden-wall rebounds, diving back for 6-15+ clashes!
+	# - Low RPM (dying wobble): close gritty rattle clashes right inside the bottom pit until one stops first!
 	var overlap: float = min_dist - dist
 	var ma: float = a.get_mass()
 	var mb: float = b.get_mass()
 	var inv_sum: float = 1.0 / (ma + mb)
+	var reduced_m: float = (ma * mb) * inv_sum
 	var sep_a: Vector2 = -n * (overlap * (mb * inv_sum) + 0.025)
 	var sep_b: Vector2 = n * (overlap * (ma * inv_sum) + 0.025)
 	a.position.x += sep_a.x
@@ -547,31 +647,44 @@ static func resolve_pair_collision(a: GasingBody, b: GasingBody) -> Dictionary:
 	var vn: float = rel_v.dot(n)
 	var closing: float = maxf(0.0, -vn)
 
-	# Energetic rim rebound so both tops bounce up the cone slope & dive back down to clash again!
-	var rim_kick: float = clampf((a.rpm + b.rpm) / 3400.0, 0.55, 2.2) * 2.55
-	var serbu_a: float = 1.48 if a.serbu_timer > 0.0 else 1.0
-	var serbu_b: float = 1.48 if b.serbu_timer > 0.0 else 1.0
-
+	var serbu_a: float = 1.40 if a.serbu_timer > 0.0 else 1.0
+	var serbu_b: float = 1.40 if b.serbu_timer > 0.0 else 1.0
 	var pa_mult: float = float(a.stats.get("pangkah_mult", 1.0)) * a.role_attack_mult * serbu_a
 	var pb_mult: float = float(b.stats.get("pangkah_mult", 1.0)) * b.role_attack_mult * serbu_b
 
-	var base_imp: float = closing * 1.28 + rim_kick
+	var same_spin: bool = (a.spin_dir * b.spin_dir > 0.0)
+	var rpm_sum_norm: float = clampf((a.rpm + b.rpm) / 4200.0, 0.15, 1.55)
+	var j_elastic: float = (1.0 + 0.76) * closing * reduced_m
+	var j_spin: float = (rpm_sum_norm * 2.55) * reduced_m
+	var min_j: float = lerpf(1.10, 2.65, clampf(rpm_sum_norm, 0.0, 1.0)) * reduced_m
+	var total_j: float = maxf(j_elastic + j_spin, min_j)
+
 	var tang := Vector2(-n.y, n.x)
 	var spin_diff: float = clampf((a.rpm - b.rpm) / 2600.0, -1.0, 1.0)
+	var tang_kick: float = (1.75 if same_spin else 0.62) * clampf(rpm_sum_norm, 0.35, 1.35) * a.spin_dir
 
-	var imp_to_b: Vector2 = n * (base_imp * ma * pa_mult) + tang * (1.25 + spin_diff * 0.75)
-	var imp_to_a: Vector2 = -n * (base_imp * mb * pb_mult) - tang * (1.25 - spin_diff * 0.75)
+	var imp_to_b: Vector2 = n * (total_j * pa_mult) + tang * ((tang_kick + spin_diff * 0.65) * ma)
+	var imp_to_a: Vector2 = -n * (total_j * pb_mult) - tang * ((tang_kick - spin_diff * 0.65) * mb)
 
-	var dmg_to_b: float = (135.0 + closing * 130.0) * (ma / mb) * pa_mult
-	var dmg_to_a: float = (135.0 + closing * 130.0) * (mb / ma) * pb_mult
+	# Gradual, realistic RPM drain per clash so both tops duel across many exhilarating hits!
+	var rpm_edge_a: float = clampf(a.rpm / maxf(420.0, b.rpm), 0.74, 1.36)
+	var grind_mult: float = 1.0 if same_spin else 1.16
+	var dmg_to_b: float = (48.0 + closing * 30.0) * (ma / mb) * pa_mult * rpm_edge_a * grind_mult
+	var dmg_to_a: float = (48.0 + closing * 30.0) * (mb / ma) * pb_mult / rpm_edge_a * grind_mult
 
-	b.apply_pangkah_hit(imp_to_b, dmg_to_b, 0.055 + closing * 0.038 * serbu_a)
-	a.apply_pangkah_hit(imp_to_a, dmg_to_a, 0.055 + closing * 0.038 * serbu_b)
+	var tilt_to_b: float = clampf((0.038 + closing * 0.019 * serbu_a) * (ma / mb), 0.025, 0.21)
+	var tilt_to_a: float = clampf((0.038 + closing * 0.019 * serbu_b) * (mb / ma), 0.025, 0.21)
+
+	var hop_b: float = clampf(0.75 + closing * 0.30 * serbu_a, 0.0, 3.2) if (closing > 1.8 or serbu_a > 1.1) else 0.28
+	var hop_a: float = clampf(0.75 + closing * 0.30 * serbu_b, 0.0, 3.2) if (closing > 1.8 or serbu_b > 1.1) else 0.28
+
+	b.apply_pangkah_hit(imp_to_b, dmg_to_b, tilt_to_b, hop_b)
+	a.apply_pangkah_hit(imp_to_a, dmg_to_a, tilt_to_a, hop_a)
 
 	a.serbu_timer = 0.0
 	b.serbu_timer = 0.0
-	a.impact_cooldown = 0.16
-	b.impact_cooldown = 0.16
+	a.impact_cooldown = 0.14
+	b.impact_cooldown = 0.14
 
 	var heavy: bool = (closing > 4.4) or (serbu_a > 1.1) or (serbu_b > 1.1)
 	return {
@@ -579,7 +692,7 @@ static func resolve_pair_collision(a: GasingBody, b: GasingBody) -> Dictionary:
 		"telak": heavy,
 		"airborne_pangkah": false,
 		"pos": impact_pos,
-		"intensity": clampf((closing + rim_kick) / 8.0, 0.35, 1.25),
+		"intensity": clampf((closing + rpm_sum_norm * 2.2) / 8.0, 0.32, 1.25),
 		"attacker": a if dmg_to_b >= dmg_to_a else b,
 		"victim": b if dmg_to_b >= dmg_to_a else a
 	}

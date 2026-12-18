@@ -30,6 +30,7 @@ var _desired_target: Vector3 = Vector3(0.0, 0.55, 0.0)
 var _shake_trauma: float = 0.0
 var _orbit_angle: float = 0.0
 var _action_focus: Vector3 = Vector3.ZERO
+var _action_spread: float = 3.2
 
 
 func _ready() -> void:
@@ -171,9 +172,10 @@ func apply_stage_theme(stage: Dictionary) -> void:
 						mi.set_surface_override_material(0, dup)
 
 
-func set_cam_mode(mode: CamMode, focus: Vector3 = Vector3.ZERO) -> void:
+func set_cam_mode(mode: CamMode, focus: Vector3 = Vector3.ZERO, spread: float = 3.2) -> void:
 	cam_mode = mode
 	_action_focus = focus
+	_action_spread = clampf(spread, 0.8, 8.5)
 	if mode == CamMode.URI_ORBIT:
 		_orbit_angle = 0.0
 
@@ -215,10 +217,14 @@ func _process(delta: float) -> void:
 			_desired_pos = Vector3(0.0, 8.2, 9.6)
 			_desired_target = Vector3(0.0, 0.35, -0.35)
 		CamMode.ACTION:
-			var fx: float = clampf(_action_focus.x * 0.30, -1.5, 1.5)
-			var fz: float = clampf(_action_focus.z * 0.30, -1.5, 1.5)
-			_desired_pos = Vector3(fx, 7.6, 8.8 + fz * 0.40)
-			_desired_target = Vector3(fx * 0.55, 0.45, fz * 0.55)
+			# Dynamic zoom: closes in tightly when both tops clash / wobble near center, pulls back when bouncing to rim!
+			var fx: float = clampf(_action_focus.x * 0.36, -1.7, 1.7)
+			var fz: float = clampf(_action_focus.z * 0.36, -1.7, 1.7)
+			var zoom_t: float = clampf((_action_spread - 1.2) / 5.4, 0.0, 1.0)
+			var cam_y: float = lerpf(5.15, 7.25, zoom_t)
+			var cam_z: float = lerpf(6.10, 8.40, zoom_t)
+			_desired_pos = Vector3(fx, cam_y, cam_z + fz * 0.42)
+			_desired_target = Vector3(fx * 0.62, 0.42, fz * 0.62)
 		CamMode.URI_ORBIT:
 			_orbit_angle += unscaled_dt * 0.36
 			var r: float = 6.4

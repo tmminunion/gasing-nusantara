@@ -3,6 +3,9 @@
 *.translation
 *.import
 
+# Local linter cache
+gdtoolkit/
+
 # Build artifacts
 build/
 *.apk

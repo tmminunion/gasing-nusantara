@@ -10,9 +10,11 @@ Panduan arsitektur, desain mekanik, **pipeline pemodelan 3D dengan Sculta**, dan
   - **Kiri Bawah:** **Virtual Joystick Kaca 3D Transparan** (geser reticle saat Lempar Bareng, atau *lean-steer* gasing di lereng kerucut saat Duel!) + sentuh langsung arena.
   - **Kanan (Full-Height):** **Tabung Bar Kekuatan Vertikal Full-Height** dengan **★ Zona Emas (*Sweet-Spot*)** (berubah menjadi pilar RPM real-time saat duel!).
   - **Klaster Tombol Bulat Kaca 3D Transparan (Kanan):** Tombol utama besar (**LECUT!** → berubah jadi **⚡ SERBU PANGKAH!** saat duel), **KURVA / 🛡️ IMBANG**, **TENGAH / ⏩ 2×**, & **✕ KELUAR**.
-- **Aturan Main `v1.1.0` — Arena Mangkok Kerucut + Adu Lempar Bareng:**
-  - **Arena Mangkok Kerucut Cekung (`y(r) = 0.085·r + 0.025·r²`):** Gravitasi lereng menarik kedua gasing menukik ke pusat bentrok sehingga pasti bertemu & beradu berulang-ulang (*CLASH → CLIMB → DIVE → CLASH!*).
-  - **Adu Lempar Bareng Berbatas Waktu (`4.5 detik`):** Kedua pihak melempar bersamaan dengan bergantian peran **⚔️ PENYERANG (+15% Pangkah)** vs **🛡️ PENAHAN (+15% Stabil)**. Siapa yang **telat melempar melewati batas waktu** langsung terkena **penalti skor (`+1` untuk lawan)**!
+- **Aturan Main `v1.2.0` — Adu Bebas Multi-Clash Mangkok Kerucut (Berhenti Duluan = Kalah!):**
+  - **Arena Mangkok Kerucut Tertutup (`y(r) = 0.085·r + 0.025·r²`):** Gravitasi lereng menarik kedua gasing menukik ke pusat bentrok; dinding bingkai kayu (`r = 5.34`) menjadi **bumper pantul elastis penuh** (TIDAK ada kalah Ring-Out / mental!), sehingga kedua gasing **beradu bebas 6–15+ kali secara alami** (*CLASH → CLIMB / WALL BOUNCE → DIVE → CLASH!*).
+  - **Syarat Kalah 100% Nyata:** Bukan yang mental ke pinggir, melainkan **yang gasingnya berhenti berputar / tumbang rebah duluan** (dilengkapi fase *Tidur Lelap → Oleng → Sekarat Klotok-Klotok → Photo-Finish*!).
+  - **Adu Lempar Bareng Berbatas Waktu (`4.5 detik`):** Kedua pihak melempar bersamaan dengan bergantian peran **⚔️ PENYERANG (+12% Pangkah)** vs **🛡️ PENAHAN (+12% Stabil)**. Siapa yang **telat melempar melewati batas waktu** langsung terkena **penalti skor (`+1` untuk lawan)**!
+  - **Tabung Bar Kanan Full-Height + Marker RPM Lawan:** Saat fase lempar berfungsi sebagai **Bar Kekuatan Lecutan** (`★ Zona Emas`), lalu berubah menjadi **Pilar RPM Real-Time** lengkap dengan **garis penanda merah RPM lawan**!
 - **Nuansa Visual:** Kayu jati, nangka, merbau, ulin, eboni, kuningan/perunggu, tanah liat bergaris kapur putih & kuning, tiang **Soko Guru Pendopo**, dan **Gapura Candi Bentar**.
 
 ---
@@ -61,19 +63,19 @@ Preview 4-view studio Sculta tersimpan di `assets/previews/*.png`.
 - `scenes/Main.tscn` + `scripts/Main.gd`: Koordinator layar (Lobi 3D interaktif dengan showcase gasing berputar, pemilih 5 Gelanggang Turnamen Nusantara, Bengkel 3D, Pertandingan, & Modal Hasil).
 - `scripts/GasingCatalog.gd` *(Autoload)*: Data 5 Gasing, 3 Paku/Paksi, 3 Tali Lilitan, 5 Gelanggang Daerah, kalkulator stat gabungan (`compute_stats`), dan loader `.glb` dual-mode (`ResourceLoader` + fallback `GLTFDocument`).
 - `scripts/SaveData.gd` *(Autoload)*: Persistensi `user://gasing_nusantara_save.cfg` (koin, koleksi, loadout, progres turnamen, rekor Adu Uri, skor latihan, audio).
-- `scripts/SfxManager.gd` & `scripts/BgmManager.gd` *(Autoload)*: Synthesizer WAV 16-bit prosedural (whip-snap tali, benturan pangkah kayu-besi, gesekan tanah, tumbukan bambu, & loop pentatonis Slendro Nusantara).
-- `scripts/arena/GasingBody.gd`: Rig pivot giroskopik (`GasingBody -> TiltPivot -> SpinPivot -> ModelRoot` dengan ujung paku di `y=0`), simulasi RPM decay, stabilisasi *tidur lelap*, presesi oleng, gesekan bibir kayu ke tanah liat, deteksi *Ring-Out* (`r > 4.80`), *Airborne Pangkah Dive Strike*, & benturan antar-gasing.
-- `scripts/arena/ArenaWorld.gd`: Lingkungan 3D gelanggang, tema langit/matahari/tanah per daerah, kamera dinamis (`LOBBY`, `BENGKEL`, `AIM`, `ACTION`, `URI_ORBIT`) + trauma shake + raycast `screen_to_arena_xz`.
-- `scripts/arena/ArenaVfx.gd`: Partikel 3D ringan GL Compatibility (percikan api besi pangkah, debu tanah liat, gelombang kejut, tali lecut 3D, proyeksi parabola bidikan).
+- `scripts/SfxManager.gd` & `scripts/BgmManager.gd` *(Autoload)*: Synthesizer WAV 16-bit prosedural (**Continuous Spin Hum** real-time mengikuti RPM & oleng, whip-snap tali, benturan pangkah kayu-besi, pantulan dinding kayu, klotok-klotok sekarat, gesekan tanah, tumbukan bambu, & loop pentatonis Slendro Nusantara).
+- `scripts/arena/GasingBody.gd`: Rig pivot giroskopik (`GasingBody -> TiltPivot -> SpinPivot -> ModelRoot` dengan ujung paku di `y=0`), fisika **Newtonian Restitution + Spin-Rim Ricochet**, *micro-hop* 3D saat bentrok keras, pantulan dinding kayu elastis (tanpa Ring-Out), fase *Tidur Lelap → Oleng → Sekarat Klotok-Klotok → Tumbang*, & *Airborne Dive Pangkah*.
+- `scripts/arena/ArenaWorld.gd`: Lingkungan 3D gelanggang, tema langit/matahari/tanah per daerah, kamera dinamis (`LOBBY`, `BENGKEL`, `AIM`, `ACTION` auto-zoom sesuai jarak bentrok, `URI_ORBIT`) + trauma shake + raycast kerucut `screen_to_arena_xz`.
+- `scripts/arena/ArenaVfx.gd`: Partikel 3D ringan GL Compatibility yang memantul presisi di permukaan kerucut `bowl_y(r)` (percikan api besi pangkah, serpihan kayu dinding, debu tanah liat, gelombang kejut, tali lecut 3D, proyeksi parabola bidikan).
 - `scripts/arena/TargetBambu.gd`: Fisika jatuh target bambu untuk mode **Latihan Pangkah**.
-- `scripts/arena/MatchController.gd`: Controller 3 mode permainan (**Pangkah Tradisional Bo3**, **Adu Uri**, **Latihan Pangkah**), HUD RPM duel, kontrol 2 tangan Landscape, micro slow-mo `0.24x` saat **PANGKAH TELAK**, & tombol `⏩ 2×` saat Adu Uri tenang.
+- `scripts/arena/MatchController.gd`: Controller 3 mode permainan (**Adu Bebas Mangkok Skor 3**, **Adu Uri**, **Latihan Pangkah**), Adu Lempar Bareng 4.5 dtk (penalti skor telat), counter bentrok live per ronde, AI bebas alami, & keputusan kalah berdasarkan **gasing yang berhenti duluan** (+ *photo-finish*).
 - `scripts/ui/UiTheme.gd`, `scripts/ui/GasingHudControls.gd`, & `scripts/ui/BengkelOverlay.gd`: Tema kayu jati-kuningan, **Tombol Bulat Kaca 3D Transparan + Full-Height Right Power Bar + Virtual Joystick Kaca 3D**, & Bengkel Gasing 3D real-time.
 - `export_presets.cfg`, `tools/check_gd.py`, & `.github/workflows/build-apk.yml`: Pipeline CI/CD otomatis di `https://github.com/tmminunion/gasing-nusantara` (cek `gdtoolkit`, export Android APK `arm64-v8a` dengan persistent keystore `~/.gasingnusantara-keys/debug.keystore`, publish GitHub Release, & kirim notifikasi Direct APK ke Telegram).
 
 ---
 
 ## 4. Kontrak Antar-Komponen
-- **Koordinat Arena:** Permukaan tanah liat selalu di `Y = 0.0`. Lingkaran kuning *Pasang* `r = 2.05`, garis kapur putih *Ring-Out* `r = 4.80`, dinding bingkai kayu `r = 5.38`.
+- **Koordinat Arena:** Permukaan mangkok kerucut selalu mengikuti `y(r) = 0.085*r + 0.025*r^2` (`GasingBody.bowl_y(r)`), sinkron 100% dengan `arena_gelanggang.glb` dari Sculta. Pusat bentrok di `r = 0 (y = 0)`, lingkaran kuning *Pasang* `r = 2.05`, dinding bumper kayu pantul `r = 5.34` (tanpa Ring-Out).
 - **Koordinat Model Gasing:** Semua model `.glb` dari Sculta berporos putar `+Y` dengan ujung paku menyentuh tepat `(0, 0, 0)` agar `TiltPivot` oleng & rebah langsung berporos pada ujung paku.
 - **Keamanan `Engine.time_scale`:** `MatchController` wajib mengembalikan `Engine.time_scale = 1.0` di `_exit_tree()`, saat ronde selesai, dan saat keluar ke Lobi.
 
