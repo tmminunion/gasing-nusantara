@@ -1,8 +1,8 @@
 class_name ArenaVfx
 extends Node3D
 
-# ArenaVfx.gd — Efek visual 3D ringan GL Compatibility:
-# Percikan api besi pangkah, kepulan debu tanah liat, gelombang kejut lantai, tali lecut 3D, & proyeksi bidikan parabola!
+# modules/world/ArenaVfx.gd — Efek visual 3D ringan GL Compatibility:
+# Percikan api, serpihan kayu dinding, debu tanah liat, shockwave skill Serang/Bertahan/Parry/Jurus, tali lecut & parabola bidikan.
 
 var _particles: Array[Dictionary] = []
 var _rings: Array[Dictionary] = []
@@ -44,7 +44,6 @@ func _build_aim_visuals() -> void:
 	_aim_root.visible = false
 	add_child(_aim_root)
 
-	# Outer pulsing aim ring on clay ground
 	_aim_ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.46
@@ -62,7 +61,6 @@ func _build_aim_visuals() -> void:
 	_aim_ring.material_override = rm
 	_aim_root.add_child(_aim_ring)
 
-	# Inner bullseye dot
 	_aim_dot = MeshInstance3D.new()
 	var dm := CylinderMesh.new()
 	dm.top_radius = 0.14
@@ -80,7 +78,6 @@ func _build_aim_visuals() -> void:
 	_aim_dot.material_override = dmat
 	_aim_root.add_child(_aim_dot)
 
-	# 14 parabolic throw trajectory beads
 	var bead_m := SphereMesh.new()
 	bead_m.radius = 0.075
 	bead_m.height = 0.15
@@ -126,7 +123,7 @@ func set_aim_visible(vis: bool) -> void:
 func update_aim(start_pos: Vector3, target_xz: Vector2, is_pangkah: bool, curve_bias: float, locked_on_target: bool) -> void:
 	if _aim_root == null or not _aim_root.visible:
 		return
-	var land_y: float = GasingBody.bowl_y(target_xz.length())
+	var land_y: float = ConeSurface.bowl_y(target_xz.length())
 	var end_pos := Vector3(target_xz.x, land_y + 0.04, target_xz.y)
 	_aim_ring.position = end_pos
 	_aim_dot.position = end_pos
@@ -152,7 +149,7 @@ func update_aim(start_pos: Vector3, target_xz: Vector2, is_pangkah: bool, curve_
 		var cw: float = sin(t * PI)
 		var bx: float = lp.x + perp.x * cw
 		var bz: float = lp.z + perp.y * cw
-		var fy: float = GasingBody.bowl_y(Vector2(bx, bz).length())
+		var fy: float = ConeSurface.bowl_y(Vector2(bx, bz).length())
 		_arc_dots[i].position = Vector3(bx, maxf(fy + 0.08, lp.y + ay), bz)
 		var sc: float = lerpf(0.65, 1.15, sin(t * PI))
 		_arc_dots[i].scale = Vector3(sc, sc, sc)
@@ -199,13 +196,17 @@ func spawn_dust(pos: Vector3, count: int = 10, scale_mult: float = 1.0) -> void:
 		})
 
 
-func spawn_sparks(pos: Vector3, count: int = 16, is_telak: bool = false) -> void:
+func spawn_sparks(pos: Vector3, count: int = 16, is_telak: bool = false, custom_col: Color = Color(-1, -1, -1)) -> void:
 	var n: int = count * (2 if is_telak else 1)
 	for i in range(n):
 		var mi := MeshInstance3D.new()
 		mi.mesh = _spark_mesh
 		var m := StandardMaterial3D.new()
-		var col := Color(1.0, 0.92, 0.46) if (i % 2 == 0) else Color(1.0, 0.58, 0.18)
+		var col: Color
+		if custom_col.r >= 0.0:
+			col = custom_col if (i % 2 == 0) else custom_col.lightened(0.35)
+		else:
+			col = Color(1.0, 0.92, 0.46) if (i % 2 == 0) else Color(1.0, 0.58, 0.18)
 		m.albedo_color = col
 		m.emission_enabled = true
 		m.emission = col
@@ -229,6 +230,18 @@ func spawn_sparks(pos: Vector3, count: int = 16, is_telak: bool = false) -> void
 			"max_life": randf_range(0.24, 0.46),
 			"orient_vel": true
 		})
+
+
+func spawn_parry_burst(pos: Vector3) -> void:
+	spawn_shockwave(pos, Color(0.28, 0.94, 1.0), 3.1)
+	spawn_shockwave(pos, Color(1.0, 0.88, 0.30), 2.1)
+	spawn_sparks(pos, 18, true, Color(0.32, 0.94, 1.0))
+
+
+func spawn_jurus_burst(pos: Vector3) -> void:
+	spawn_shockwave(pos, Color(0.92, 0.36, 1.0), 3.2)
+	spawn_shockwave(pos, Color(1.0, 0.78, 0.20), 2.2)
+	spawn_sparks(pos, 16, true, Color(1.0, 0.68, 0.24))
 
 
 func spawn_wood_chips(pos: Vector3, count: int = 8) -> void:
@@ -270,7 +283,7 @@ func spawn_shockwave(pos: Vector3, col: Color, max_radius: float = 2.2) -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mi.material_override = m
-	mi.position = Vector3(pos.x, GasingBody.bowl_y(Vector2(pos.x, pos.z).length()) + 0.07, pos.z)
+	mi.position = Vector3(pos.x, ConeSurface.bowl_y(Vector2(pos.x, pos.z).length()) + 0.07, pos.z)
 	mi.scale = Vector3(0.25, 0.25, 0.25)
 	add_child(mi)
 	_rings.append({
@@ -288,7 +301,6 @@ func _process(delta: float) -> void:
 		if _whip_timer <= 0.0 and _whip_mesh != null:
 			_whip_mesh.visible = false
 
-	# Update particles
 	var i: int = _particles.size() - 1
 	while i >= 0:
 		var p: Dictionary = _particles[i]
@@ -304,7 +316,7 @@ func _process(delta: float) -> void:
 			v.y += float(p["gravity"]) * delta
 			p["vel"] = v
 			node.position += v * delta
-			var floor_y: float = GasingBody.bowl_y(Vector2(node.position.x, node.position.z).length()) + 0.04
+			var floor_y: float = ConeSurface.bowl_y(Vector2(node.position.x, node.position.z).length()) + 0.04
 			if node.position.y < floor_y:
 				node.position.y = floor_y
 				v.y = absf(v.y) * 0.28
@@ -320,7 +332,6 @@ func _process(delta: float) -> void:
 				m.albedo_color.a = (1.0 - t) * 0.85
 		i -= 1
 
-	# Update shockwave rings
 	var r_i: int = _rings.size() - 1
 	while r_i >= 0:
 		var r: Dictionary = _rings[r_i]

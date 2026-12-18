@@ -1,7 +1,7 @@
 class_name UiTheme
 extends RefCounted
 
-# UiTheme.gd — Helper gaya panel & tombol kayu jati + kuningan emas Nusantara untuk layar 16:9 (1280x720).
+# modules/ui/UiTheme.gd — Helper gaya panel & tombol kayu jati + kuningan emas Nusantara.
 
 const COL_TEAK_DARK := Color(0.14, 0.08, 0.05, 0.90)
 const COL_TEAK_MID := Color(0.22, 0.13, 0.07, 0.94)
@@ -58,19 +58,19 @@ static func make_label(text: String, font_size: int = 18, col: Color = COL_CREAM
 	return lb
 
 
-static func make_stat_bar(value: float, max_val: float, fill_col: Color) -> ProgressBar:
+static func make_stat_bar(value: float, max_val: float, fill_col: Color, height_px: int = 12) -> ProgressBar:
 	var pb := ProgressBar.new()
 	pb.min_value = 0.0
 	pb.max_value = max_val
 	pb.value = value
 	pb.show_percentage = false
-	pb.custom_minimum_size = Vector2(0, 12)
+	pb.custom_minimum_size = Vector2(0, height_px)
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.08, 0.05, 0.03, 0.85)
-	bg.set_corner_radius_all(6)
+	bg.set_corner_radius_all(maxi(3, height_px / 2))
 	var fg := StyleBoxFlat.new()
 	fg.bg_color = fill_col
-	fg.set_corner_radius_all(6)
+	fg.set_corner_radius_all(maxi(3, height_px / 2))
 	pb.add_theme_stylebox_override("background", bg)
 	pb.add_theme_stylebox_override("fill", fg)
 	return pb

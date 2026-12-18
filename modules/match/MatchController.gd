@@ -1,13 +1,12 @@
 class_name MatchController
 extends Control
 
-# MatchController.gd — Duel Gasing Nusantara Realistis di Arena Mangkok Kerucut!
-# v1.2.0:
-# - Adu Lempar Bareng (Simultaneous Timed Launch 4.5 dtk — telat lempar = lawan +1 skor!)
-# - Bergantian peran Penyerang vs Penahan tiap ronde secara adil
-# - Beradu Bebas Berkali-Kali di Mangkok Kerucut: Dinding kayu memantulkan balik ke tengah (TIDAK ada kalah Ring-Out!)
-# - Aturan Kalah 100% Nyata: YANG GASINGNYA BERHENTI / TUMBANG DULUAN KALAH!
-# - Kontrol 3D Translucent Glass Bullet Buttons + Full-Height Right Power/RPM Bar (dengan marker RPM lawan!)
+# modules/match/MatchController.gd — Orkestrator Pertandingan Modular Gasing Nusantara (v1.3.0).
+# Menghubungkan modul terpisah:
+# - Physics  : ConeSurface, GasingBody, TargetBambu
+# - Combat   : CombatConfig, SkillSystem, ClashResolver, AiBrain
+# - World    : ArenaWorld, ArenaVfx
+# - UI       : GasingHudControls (tombol kaca 3D besar), MatchHudOverlay
 
 enum Mode {
 	PANGKAH,
@@ -28,14 +27,11 @@ enum Phase {
 signal exit_requested
 signal match_completed(summary: Dictionary)
 
-const LAUNCH_WINDOW_SEC := 4.5
-const WIN_SCORE := 3
-const SERBU_COOLDOWN := 3.0
-const IMBANG_COOLDOWN := 3.6
-const SLOWMO_COOLDOWN := 1.65
-
 var arena: ArenaWorld
 var hud_ctrl: GasingHudControls
+var hud_overlay: MatchHudOverlay
+var ai_brain: AiBrain = AiBrain.new()
+
 var mode: Mode = Mode.PANGKAH
 var stage: Dictionary = {}
 var phase: Phase = Phase.PREP_READY
@@ -54,22 +50,23 @@ var round_timer: float = 0.0
 var uri_elapsed: float = 0.0
 var pangkah_kos_match: int = 0
 var perfect_throws: int = 0
+var parries_match: int = 0
+var jurus_match: int = 0
 var clash_count: int = 0
 var round_clashes: int = 0
 var fast_forward: bool = false
 
 # Simultaneous Launch state
-var launch_time_left: float = LAUNCH_WINDOW_SEC
+var launch_time_left: float = 4.5
 var player_launched: bool = false
 var ai_launched: bool = false
 var ai_launch_delay: float = 1.6
 var ai_will_timeout: bool = false
 var _last_tick_sec: int = 5
 
-# Active Duel skills cooldowns
-var serbu_cd: float = 0.0
-var imbang_cd: float = 0.0
-var ai_serbu_cd: float = 3.8
+# Player skill cooldowns
+var serang_cd: float = 0.0
+var bertahan_cd: float = 0.0
 var _slowmo_cd: float = 0.0
 
 # Practice state
@@ -88,24 +85,6 @@ var pull_dir: float = 1.0
 # Timers
 var _slowmo_timer: float = 0.0
 var _phase_wait: float = 0.0
-var _callout_timer: float = 0.0
-
-# Top translucent HUD references
-var _hud_stage_lbl: Label
-var _hud_score_lbl: Label
-var _hud_role_lbl: Label
-var _p_rpm_bar: ProgressBar
-var _p_rpm_lbl: Label
-var _p_name_lbl: Label
-var _ai_rpm_bar: ProgressBar
-var _ai_rpm_lbl: Label
-var _ai_name_lbl: Label
-var _countdown_panel: PanelContainer
-var _countdown_lbl: Label
-var _launch_status_lbl: Label
-var _callout_panel: PanelContainer
-var _callout_lbl: Label
-var _hint_lbl: Label
 
 
 func setup_match(p_arena: ArenaWorld, p_mode: Mode, p_stage: Dictionary) -> void:
@@ -114,6 +93,7 @@ func setup_match(p_arena: ArenaWorld, p_mode: Mode, p_stage: Dictionary) -> void
 	stage = p_stage
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	CombatConfig.ensure_loaded()
 	_build_hud()
 	arena.apply_stage_theme(stage)
 	_start_new_match()
@@ -138,12 +118,12 @@ func _clear_actors() -> void:
 
 
 func _build_hud() -> void:
-	# 1. Translucent 3D Glass Controls + Full-Height Right Power/RPM Bar
 	hud_ctrl = GasingHudControls.new()
 	hud_ctrl.primary_pressed.connect(_on_primary_pressed)
 	hud_ctrl.primary_released.connect(_on_primary_released)
 	hud_ctrl.secondary1_pressed.connect(_on_sec1_pressed)
 	hud_ctrl.secondary2_pressed.connect(_on_sec2_pressed)
+	hud_ctrl.fast_pressed.connect(_on_fast_pressed)
 	hud_ctrl.exit_pressed.connect(func() -> void:
 		SfxManager.play_ui_click()
 		SfxManager.stop_spin_hum()
@@ -153,128 +133,8 @@ func _build_hud() -> void:
 	hud_ctrl.arena_dragged.connect(_move_aim_from_screen)
 	add_child(hud_ctrl)
 
-	# 2. Compact Translucent Glass Top Bar (responsive across 16:9 / 20:9 Android screens!)
-	var top_bar := HBoxContainer.new()
-	top_bar.anchor_left = 0.0
-	top_bar.anchor_right = 1.0
-	top_bar.anchor_top = 0.0
-	top_bar.anchor_bottom = 0.0
-	top_bar.offset_left = 20.0
-	top_bar.offset_top = 12.0
-	top_bar.offset_right = -88.0
-	top_bar.offset_bottom = 84.0
-	top_bar.add_theme_constant_override("separation", 12)
-	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(top_bar)
-
-	# Player Glass Card
-	var p_card := PanelContainer.new()
-	p_card.custom_minimum_size = Vector2(346, 72)
-	p_card.add_theme_stylebox_override("panel", UiTheme.make_panel(Color(0.08, 0.14, 0.12, 0.56), Color(0.26, 0.92, 0.62, 0.85), 16, 2))
-	p_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_bar.add_child(p_card)
-
-	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 4)
-	p_card.add_child(pv)
-	var p_row := HBoxContainer.new()
-	pv.add_child(p_row)
-	_p_name_lbl = UiTheme.make_label("ANDA", 14, Color(0.52, 0.98, 0.74))
-	_p_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p_row.add_child(_p_name_lbl)
-	_p_rpm_lbl = UiTheme.make_label("SIAP", 14, UiTheme.COL_BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
-	p_row.add_child(_p_rpm_lbl)
-	_p_rpm_bar = UiTheme.make_stat_bar(0, 3600, Color(0.24, 0.90, 0.58))
-	pv.add_child(_p_rpm_bar)
-
-	# Center Score & Clash Counter Glass Pill
-	var mid_card := PanelContainer.new()
-	mid_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid_card.add_theme_stylebox_override("panel", UiTheme.make_panel(Color(0.10, 0.07, 0.05, 0.58), Color(0.95, 0.78, 0.30, 0.88), 18, 2))
-	mid_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_bar.add_child(mid_card)
-
-	var mv := VBoxContainer.new()
-	mv.alignment = BoxContainer.ALIGNMENT_CENTER
-	mv.add_theme_constant_override("separation", 1)
-	mid_card.add_child(mv)
-	_hud_stage_lbl = UiTheme.make_label("MANGKOK KERUCUT NUSANTARA", 12, UiTheme.COL_SUBTEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	mv.add_child(_hud_stage_lbl)
-	_hud_score_lbl = UiTheme.make_label("RONDE 1  •  0 - 0  (Target 3)", 19, UiTheme.COL_BRASS, HORIZONTAL_ALIGNMENT_CENTER)
-	mv.add_child(_hud_score_lbl)
-	_hud_role_lbl = UiTheme.make_label("BERADU BEBAS • YANG BERHENTI DULUAN KALAH!", 12, Color(1.0, 0.88, 0.45), HORIZONTAL_ALIGNMENT_CENTER)
-	mv.add_child(_hud_role_lbl)
-
-	# Opponent Glass Card
-	var ai_card := PanelContainer.new()
-	ai_card.custom_minimum_size = Vector2(346, 72)
-	ai_card.add_theme_stylebox_override("panel", UiTheme.make_panel(Color(0.16, 0.08, 0.08, 0.56), Color(0.96, 0.34, 0.24, 0.85), 16, 2))
-	ai_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_bar.add_child(ai_card)
-
-	var av := VBoxContainer.new()
-	av.add_theme_constant_override("separation", 4)
-	ai_card.add_child(av)
-	var a_row := HBoxContainer.new()
-	av.add_child(a_row)
-	_ai_name_lbl = UiTheme.make_label("LAWAN", 14, Color(1.0, 0.56, 0.48))
-	_ai_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	a_row.add_child(_ai_name_lbl)
-	_ai_rpm_lbl = UiTheme.make_label("SIAP", 14, UiTheme.COL_BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
-	a_row.add_child(_ai_rpm_lbl)
-	_ai_rpm_bar = UiTheme.make_stat_bar(0, 3600, Color(0.96, 0.34, 0.24))
-	av.add_child(_ai_rpm_bar)
-
-	# 3. Simultaneous Launch Countdown Pill (Top Center below HUD)
-	_countdown_panel = PanelContainer.new()
-	_countdown_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(Color(0.12, 0.06, 0.04, 0.72), UiTheme.COL_BRASS, 18, 2))
-	_countdown_panel.anchor_left = 0.5
-	_countdown_panel.anchor_right = 0.5
-	_countdown_panel.offset_left = -215.0
-	_countdown_panel.offset_right = 215.0
-	_countdown_panel.offset_top = 92.0
-	_countdown_panel.offset_bottom = 166.0
-	_countdown_panel.visible = false
-	_countdown_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_countdown_panel)
-
-	var cdv := VBoxContainer.new()
-	cdv.alignment = BoxContainer.ALIGNMENT_CENTER
-	cdv.add_theme_constant_override("separation", 2)
-	_countdown_panel.add_child(cdv)
-	_countdown_lbl = UiTheme.make_label("⏱ LEMPAR BARENG: 4.5 dtk", 23, UiTheme.COL_BRASS, HORIZONTAL_ALIGNMENT_CENTER)
-	cdv.add_child(_countdown_lbl)
-	_launch_status_lbl = UiTheme.make_label("ANDA: SIAP   |   LAWAN: SIAP", 13, UiTheme.COL_CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	cdv.add_child(_launch_status_lbl)
-
-	# 4. Dramatic Center Callout Banner
-	_callout_panel = PanelContainer.new()
-	_callout_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(Color(0.14, 0.07, 0.04, 0.84), UiTheme.COL_BRASS, 20, 3))
-	_callout_panel.anchor_left = 0.5
-	_callout_panel.anchor_right = 0.5
-	_callout_panel.offset_left = -300.0
-	_callout_panel.offset_right = 300.0
-	_callout_panel.offset_top = 176.0
-	_callout_panel.offset_bottom = 238.0
-	_callout_panel.visible = false
-	_callout_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_callout_panel)
-	_callout_lbl = UiTheme.make_label("BENTROK TELAK!", 24, UiTheme.COL_BRASS, HORIZONTAL_ALIGNMENT_CENTER)
-	_callout_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_callout_panel.add_child(_callout_lbl)
-
-	# 5. Subtle Bottom Instruction Strip
-	_hint_lbl = UiTheme.make_label("", 14, UiTheme.COL_CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	_hint_lbl.anchor_left = 0.0
-	_hint_lbl.anchor_right = 1.0
-	_hint_lbl.anchor_top = 1.0
-	_hint_lbl.anchor_bottom = 1.0
-	_hint_lbl.offset_left = 220.0
-	_hint_lbl.offset_right = -300.0
-	_hint_lbl.offset_top = -34.0
-	_hint_lbl.offset_bottom = -8.0
-	_hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_hint_lbl)
+	hud_overlay = MatchHudOverlay.new()
+	add_child(hud_overlay)
 
 
 func _start_new_match() -> void:
@@ -283,6 +143,8 @@ func _start_new_match() -> void:
 	ai_score = 0
 	pangkah_kos_match = 0
 	perfect_throws = 0
+	parries_match = 0
+	jurus_match = 0
 	clash_count = 0
 	round_clashes = 0
 	fast_forward = false
@@ -290,24 +152,26 @@ func _start_new_match() -> void:
 	SfxManager.stop_spin_hum()
 
 	var p_stats: Dictionary = GasingCatalog.compute_stats(SaveData.equipped_gasing, SaveData.equipped_paku, SaveData.equipped_tali)
-	_p_name_lbl.text = "ANDA • %s" % String(p_stats["name"])
-	_p_rpm_bar.max_value = float(p_stats["max_rpm"]) * 1.12
+	hud_overlay.p_name_lbl.text = "ANDA • %s" % String(p_stats["name"])
+	hud_overlay.p_rpm_bar.max_value = float(p_stats["max_rpm"]) * 1.12
 	_sync_sweet_spot_bounds(p_stats)
 
 	if mode == Mode.LATIHAN:
-		_hud_stage_lbl.text = "LATIHAN MANGKOK KERUCUT • %s" % String(stage["name"])
-		_ai_name_lbl.text = "TARGET BAMBU"
-		_ai_rpm_bar.max_value = 5.0
+		hud_overlay.stage_lbl.text = "LATIHAN MANGKOK KERUCUT • %s" % String(stage["name"])
+		hud_overlay.ai_name_lbl.text = "TARGET BAMBU"
+		hud_overlay.ai_rpm_bar.max_value = 5.0
+		hud_overlay.ai_jurus_bar.visible = false
 		_start_practice_session()
 	else:
 		var ai_g: Dictionary = GasingCatalog.get_gasing(String(stage["ai_gasing"]))
-		_hud_stage_lbl.text = (
+		hud_overlay.stage_lbl.text = (
 			"ADU URI MANGKOK KERUCUT • %s" % String(stage["name"])
 			if mode == Mode.ADU_URI else
-			"ADU BEBAS MANGKOK • %s (%s)" % [String(stage["name"]), String(stage["region"])]
+			"ADU SKILL MANGKOK • %s (%s)" % [String(stage["name"]), String(stage["region"])]
 		)
-		_ai_name_lbl.text = "%s • %s" % [String(stage["opponent"]), String(ai_g["name"])]
-		_ai_rpm_bar.max_value = 3900.0
+		hud_overlay.ai_name_lbl.text = "%s • %s" % [String(stage["opponent"]), String(ai_g["name"])]
+		hud_overlay.ai_rpm_bar.max_value = 3900.0
+		hud_overlay.ai_jurus_bar.visible = true
 		_begin_simul_round()
 
 
@@ -332,36 +196,43 @@ func _begin_simul_round() -> void:
 	curve_mode = 0
 	player_launched = false
 	ai_launched = false
-	serbu_cd = 0.0
-	imbang_cd = 0.0
+	serang_cd = 0.0
+	bertahan_cd = 0.0
 	_slowmo_cd = 0.0
+
 	hud_ctrl.reset_inputs()
 	hud_ctrl.bar_rival_value = -1.0
+	hud_ctrl.show_fast_btn = false
+	hud_ctrl.fast_active = false
+	hud_ctrl.primary_crit_glow = false
+	hud_ctrl.sec1_active = false
+	hud_ctrl.sec2_ready = false
+	hud_ctrl.sec2_gauge_ratio = 0.0
 
-	# Alternate strategic roles every round, while BOTH sides launch simultaneously!
+	var win_target: int = CombatConfig.get_i("win_score", 3)
 	player_is_attacker = (round_num % 2 == 1)
 	if mode == Mode.ADU_URI:
-		_hud_score_lbl.text = "ADU URI  •  REKOR %.1f dtk" % SaveData.best_uri_sec
-		_hud_role_lbl.text = "LEMPAR BARENG! YANG BERHENTI DULUAN KALAH!"
+		hud_overlay.score_lbl.text = "ADU URI  •  REKOR %.1f dtk" % SaveData.best_uri_sec
+		hud_overlay.role_lbl.text = "LEMPAR BARENG! YANG BERHENTI DULUAN KALAH!"
 	else:
-		_hud_score_lbl.text = "RONDE %d  •  %d - %d  (Target %d)" % [round_num, player_score, ai_score, WIN_SCORE]
-		_hud_role_lbl.text = (
-			"PERAN ANDA: ⚔️ PENYERANG (+12% Pangkah)  vs  🛡️ PENAHAN"
+		hud_overlay.score_lbl.text = "RONDE %d  •  %d - %d  (Target %d)" % [round_num, player_score, ai_score, win_target]
+		hud_overlay.role_lbl.text = (
+			"PERAN ANDA: ⚔️ PENYERANG (+10% Serang)  vs  🛡️ PENAHAN"
 			if player_is_attacker else
-			"PERAN ANDA: 🛡️ PENAHAN (+12% Stabil)  vs  ⚔️ PENYERANG"
+			"PERAN ANDA: 🛡️ PENAHAN (+10% Tangkis)  vs  ⚔️ PENYERANG"
 		)
 
-	var skill: float = float(stage.get("ai_skill", 0.55))
-	ai_launch_delay = randf_range(lerpf(1.75, 0.95, skill), lerpf(3.35, 2.10, skill))
-	ai_will_timeout = (randf() < maxf(0.0, (0.58 - skill) * 0.24))
-	launch_time_left = LAUNCH_WINDOW_SEC
-	_last_tick_sec = int(ceil(LAUNCH_WINDOW_SEC))
+	ai_brain.reset(float(stage.get("ai_skill", 0.55)))
+	ai_launch_delay = ai_brain.pick_launch_delay()
+	ai_will_timeout = ai_brain.should_timeout_launch()
+	launch_time_left = CombatConfig.get_f("launch_window_sec", 4.5)
+	_last_tick_sec = int(ceil(launch_time_left))
 
 	aim_xz = Vector2(randf_range(-0.65, 0.65), randf_range(-0.45, 0.75))
 	arena.set_cam_mode(ArenaWorld.CamMode.AIM)
 	arena.vfx.set_aim_visible(true)
 
-	# Configure 3D Glass HUD for Simultaneous Launch Phase
+	# Configure Large 3D Glass Controls for Simultaneous Launch Phase
 	hud_ctrl.controls_enabled = true
 	hud_ctrl.is_launch_phase = true
 	hud_ctrl.bar_mode_rpm = false
@@ -376,16 +247,15 @@ func _begin_simul_round() -> void:
 	hud_ctrl.sec1_cd_ratio = 0.0
 	hud_ctrl.sec2_icon = "lock"
 	hud_ctrl.sec2_label = "TENGAH"
-	hud_ctrl.sec2_active = false
 
-	_countdown_panel.visible = true
-	_countdown_lbl.text = "SIAP... LEMPAR BARENG!"
-	_launch_status_lbl.text = "ANDA: SIAP   |   LAWAN: SIAP"
-	_hint_lbl.text = "Bidik lereng mangkok • Tahan Tombol Kaca Emas / Bar Kanan & LEPAS di ★ Zona Emas! (Telat = Lawan +1)"
+	hud_overlay.countdown_panel.visible = true
+	hud_overlay.countdown_lbl.text = "SIAP... LEMPAR BARENG!"
+	hud_overlay.launch_status_lbl.text = "ANDA: SIAP   |   LAWAN: SIAP"
+	hud_overlay.hint_lbl.text = "Bidik mangkok • Tahan Tombol Kaca Emas / Bar Kanan & LEPAS di ★ Zona Emas! (Telat = Lawan +1)"
 
 	phase = Phase.PREP_READY
 	_phase_wait = 0.65
-	_show_callout(
+	hud_overlay.show_callout(
 		"RONDE %d — %s!" % [round_num, "PERAN PENYERANG" if player_is_attacker else "PERAN PENAHAN"],
 		1.25
 	)
@@ -400,8 +270,9 @@ func _start_practice_session() -> void:
 	practice_hits = 0
 	practice_score = 0
 	curve_mode = 0
-	_countdown_panel.visible = false
+	hud_overlay.countdown_panel.visible = false
 	hud_ctrl.bar_rival_value = -1.0
+	hud_ctrl.show_fast_btn = false
 
 	var layout: Array[Vector2] = [
 		Vector2(-1.90, -1.25),
@@ -416,9 +287,9 @@ func _start_practice_session() -> void:
 		tb.setup(p)
 		targets.append(tb)
 
-	aim_xz = Vector2(0.0, 0.0)
+	aim_xz = Vector2.ZERO
 	_enter_practice_aim()
-	_show_callout("LATIHAN MANGKOK KERUCUT — 5 BAMBU!", 1.8)
+	hud_overlay.show_callout("LATIHAN MANGKOK KERUCUT — 5 BAMBU!", 1.8)
 
 
 func _enter_practice_aim() -> void:
@@ -437,18 +308,17 @@ func _enter_practice_aim() -> void:
 	hud_ctrl.sec1_label = _curve_label()
 	hud_ctrl.sec2_icon = "lock"
 	hud_ctrl.sec2_label = "TARGET"
-	hud_ctrl.sec2_active = false
 	arena.set_cam_mode(ArenaWorld.CamMode.AIM)
 	arena.vfx.set_aim_visible(true)
 	_update_practice_hud()
-	_hint_lbl.text = "Sentuh mangkok / Joystick Kiri • Tahan Tombol Bulat Emas lalu LEPAS di ★ Zona Emas!"
+	hud_overlay.hint_lbl.text = "Sentuh mangkok / Joystick Kiri • Tahan Tombol Emas lalu LEPAS di ★ Zona Emas!"
 
 
 func _update_practice_hud() -> void:
-	_hud_score_lbl.text = "SKOR: %d  •  SISA LEMPAR: %d" % [practice_score, practice_throws_left]
-	_hud_role_lbl.text = "TARGET BAMBU JATUH: %d / %d" % [practice_hits, targets.size()]
-	_ai_rpm_lbl.text = "%d / %d" % [practice_hits, targets.size()]
-	_ai_rpm_bar.value = float(practice_hits)
+	hud_overlay.score_lbl.text = "SKOR: %d  •  SISA LEMPAR: %d" % [practice_score, practice_throws_left]
+	hud_overlay.role_lbl.text = "TARGET BAMBU JATUH: %d / %d" % [practice_hits, targets.size()]
+	hud_overlay.ai_rpm_lbl.text = "%d / %d" % [practice_hits, targets.size()]
+	hud_overlay.ai_rpm_bar.value = float(practice_hits)
 
 
 func _spawn_player_gasing() -> void:
@@ -459,7 +329,7 @@ func _spawn_player_gasing() -> void:
 	var p_stats: Dictionary = GasingCatalog.compute_stats(SaveData.equipped_gasing, SaveData.equipped_paku, SaveData.equipped_tali)
 	player_gasing.setup(true, p_stats)
 	if mode == Mode.PANGKAH:
-		player_gasing.set_role_buffs(1.12 if player_is_attacker else 0.97, 0.97 if player_is_attacker else 1.12)
+		player_gasing.set_role_buffs(1.10 if player_is_attacker else 0.98, 0.98 if player_is_attacker else 1.10)
 	player_gasing.landed.connect(_on_gasing_landed)
 	player_gasing.wall_hit.connect(_on_gasing_wall_hit)
 	player_gasing.rim_scraped.connect(_on_gasing_rim_scraped)
@@ -478,7 +348,7 @@ func _spawn_ai_gasing() -> void:
 	)
 	ai_gasing.setup(false, a_stats)
 	if mode == Mode.PANGKAH:
-		ai_gasing.set_role_buffs(0.97 if player_is_attacker else 1.12, 1.12 if player_is_attacker else 0.97)
+		ai_gasing.set_role_buffs(0.98 if player_is_attacker else 1.10, 1.10 if player_is_attacker else 0.98)
 	ai_gasing.landed.connect(_on_gasing_landed)
 	ai_gasing.wall_hit.connect(_on_gasing_wall_hit)
 	ai_gasing.rim_scraped.connect(_on_gasing_rim_scraped)
@@ -498,18 +368,13 @@ func _curve_label() -> String:
 
 
 func _on_primary_pressed() -> void:
-	if phase == Phase.SIMUL_LAUNCH and not player_launched:
-		pulling_string = true
-		pull_power = 0.14
-		pull_dir = 1.0
-		hud_ctrl.primary_label = "LEPAS!"
-	elif phase == Phase.PRACTICE_AIM:
+	if (phase == Phase.SIMUL_LAUNCH and not player_launched) or phase == Phase.PRACTICE_AIM:
 		pulling_string = true
 		pull_power = 0.14
 		pull_dir = 1.0
 		hud_ctrl.primary_label = "LEPAS!"
 	elif phase == Phase.LIVE_DUEL:
-		_try_player_serbu()
+		_try_player_serang()
 
 
 func _on_primary_released() -> void:
@@ -523,61 +388,80 @@ func _on_primary_released() -> void:
 
 
 func _on_sec1_pressed() -> void:
-	SfxManager.play_ui_click()
 	if phase == Phase.SIMUL_LAUNCH or phase == Phase.PRACTICE_AIM:
-		if curve_mode == 0:
-			curve_mode = -1
-		elif curve_mode == -1:
-			curve_mode = 1
-		else:
-			curve_mode = 0
+		SfxManager.play_ui_click()
+		curve_mode = -1 if curve_mode == 0 else (1 if curve_mode == -1 else 0)
 		hud_ctrl.sec1_label = _curve_label()
 	elif phase == Phase.LIVE_DUEL:
-		_try_player_imbang()
+		_try_player_bertahan()
 
 
 func _on_sec2_pressed() -> void:
-	SfxManager.play_ui_click()
 	if phase == Phase.SIMUL_LAUNCH:
+		SfxManager.play_ui_click()
 		if ai_gasing != null and ai_gasing.is_alive():
 			aim_xz = Vector2(ai_gasing.position.x, ai_gasing.position.z) * 0.65
 		else:
-			aim_xz = Vector2(0.0, 0.0)
+			aim_xz = Vector2.ZERO
 	elif phase == Phase.PRACTICE_AIM:
+		SfxManager.play_ui_click()
 		for tb in targets:
 			if tb.standing:
 				aim_xz = Vector2(tb.position.x, tb.position.z)
 				return
 	elif phase == Phase.LIVE_DUEL:
-		fast_forward = not fast_forward
-		hud_ctrl.sec2_active = fast_forward
-		hud_ctrl.sec2_label = "1×" if fast_forward else "2×"
-		Engine.time_scale = 2.0 if fast_forward else 1.0
+		_try_player_jurus()
 
 
-func _try_player_serbu() -> void:
-	if serbu_cd > 0.0 or player_gasing == null or not player_gasing.is_alive():
+func _on_fast_pressed() -> void:
+	if phase != Phase.LIVE_DUEL:
 		return
-	var target_xz := Vector2.ZERO
-	if ai_gasing != null and ai_gasing.is_alive():
-		target_xz = Vector2(ai_gasing.position.x, ai_gasing.position.z)
-	if player_gasing.trigger_serbu(target_xz):
-		serbu_cd = SERBU_COOLDOWN
+	SfxManager.play_ui_click()
+	fast_forward = not fast_forward
+	hud_ctrl.fast_active = fast_forward
+	Engine.time_scale = 2.0 if fast_forward else 1.0
+
+
+func _try_player_serang() -> void:
+	if serang_cd > 0.0 or player_gasing == null:
+		return
+	var res: Dictionary = SkillSystem.activate_serang(player_gasing, ai_gasing)
+	if bool(res.get("ok", false)):
+		serang_cd = CombatConfig.get_f("serang_cooldown", 2.35)
+		var is_crit: bool = bool(res.get("crit", false))
 		SfxManager.play_serbu_dash()
-		arena.vfx.spawn_shockwave(player_gasing.position, Color(1.0, 0.72, 0.20), 1.5)
-		arena.vfx.spawn_sparks(player_gasing.position + Vector3(0, 0.45, 0), 8, false)
-		arena.add_shake(0.20)
-		_show_callout("⚡ SERBU PANGKAH!", 0.75)
+		arena.vfx.spawn_shockwave(player_gasing.position, Color(1.0, 0.84, 0.22) if is_crit else Color(1.0, 0.56, 0.16), 1.8 if is_crit else 1.45)
+		arena.vfx.spawn_sparks(player_gasing.position + Vector3(0, 0.48, 0), 12 if is_crit else 7, is_crit)
+		arena.add_shake(0.24 if is_crit else 0.16)
+		hud_overlay.show_callout(
+			"⚡ SERANG KRITIS!" if is_crit else "⚡ SERANG PANGKAH!",
+			0.75,
+			Color(1.0, 0.88, 0.24) if is_crit else Color(1.0, 0.66, 0.20)
+		)
 
 
-func _try_player_imbang() -> void:
-	if imbang_cd > 0.0 or player_gasing == null or not player_gasing.is_alive():
+func _try_player_bertahan() -> void:
+	if bertahan_cd > 0.0 or player_gasing == null:
 		return
-	if player_gasing.trigger_imbang():
-		imbang_cd = IMBANG_COOLDOWN
-		SfxManager.play_perfect_chime()
-		arena.vfx.spawn_shockwave(player_gasing.position, Color(0.24, 0.86, 1.0), 1.4)
-		_show_callout("🛡️ IMBANG STABIL!", 0.75)
+	var res: Dictionary = SkillSystem.activate_bertahan(player_gasing)
+	if bool(res.get("ok", false)):
+		bertahan_cd = CombatConfig.get_f("bertahan_cooldown", 2.75)
+		SfxManager.play_guard_up()
+		arena.vfx.spawn_shockwave(player_gasing.position, Color(0.24, 0.90, 1.0), 1.65)
+		hud_overlay.show_callout("🛡️ BERTAHAN — SIAP TANGKIS!", 0.72, Color(0.36, 0.94, 1.0))
+
+
+func _try_player_jurus() -> void:
+	if player_gasing == null or player_gasing.jurus_gauge < 0.999:
+		SfxManager.play_ui_click()
+		return
+	var res: Dictionary = SkillSystem.activate_jurus(player_gasing, ai_gasing)
+	if bool(res.get("ok", false)):
+		jurus_match += 1
+		SfxManager.play_jurus_burst()
+		arena.vfx.spawn_jurus_burst(player_gasing.position + Vector3(0, 0.4, 0))
+		arena.add_shake(0.42)
+		hud_overlay.show_callout("🔥 JURUS: %s!" % String(res.get("jurus_name", "PANGKAH")), 1.15, Color(1.0, 0.64, 1.0))
 
 
 func _launch_player_gasing() -> void:
@@ -594,24 +478,26 @@ func _launch_player_gasing() -> void:
 		jitter_r = 0.05
 		perfect_throws += 1
 		SfxManager.play_perfect_chime()
-		_show_callout("⚡ LECUTAN SEMPURNA!", 1.0)
+		hud_overlay.show_callout("⚡ LECUTAN SEMPURNA! (+25% JURUS)", 1.05, Color(1.0, 0.88, 0.26))
 	elif pull_power > hi:
 		rpm_ratio = 0.90
 		jitter_r = 0.26
-		_show_callout("TERLALU TEGANG!", 0.85)
+		hud_overlay.show_callout("TERLALU TEGANG!", 0.85, Color(1.0, 0.44, 0.28))
 	else:
 		rpm_ratio = lerpf(0.68, 0.97, clampf(pull_power / maxf(0.1, lo), 0.0, 1.0))
 		jitter_r = lerpf(0.28, 0.12, clampf(pull_power / maxf(0.1, lo), 0.0, 1.0))
 
 	jitter_r /= float(p_stats.get("accuracy_mult", 1.0))
 	var land_xz: Vector2 = aim_xz + Vector2(randf_range(-jitter_r, jitter_r), randf_range(-jitter_r, jitter_r))
-	if land_xz.length() > 4.20:
-		land_xz = land_xz.normalized() * 4.20
+	if land_xz.length() > ConeSurface.AIM_MAX_RADIUS:
+		land_xz = land_xz.normalized() * ConeSurface.AIM_MAX_RADIUS
 
 	var start_pos := Vector3(clampf(land_xz.x * 0.35, -2.0, 2.0), 3.10, 5.65)
 	var launch_rpm: float = float(p_stats["max_rpm"]) * rpm_ratio
 
 	_spawn_player_gasing()
+	if is_perfect:
+		player_gasing.add_jurus_gauge(CombatConfig.get_f("gauge_perfect_launch", 0.25))
 	var skid: float = 3.6 if player_is_attacker else 2.7
 	player_gasing.launch_throw(start_pos, land_xz, launch_rpm, player_is_attacker, _curve_value(), skid)
 
@@ -620,7 +506,7 @@ func _launch_player_gasing() -> void:
 	arena.vfx.set_aim_visible(false)
 
 	if not ai_launched and not ai_will_timeout:
-		var elapsed: float = LAUNCH_WINDOW_SEC - launch_time_left
+		var elapsed: float = CombatConfig.get_f("launch_window_sec", 4.5) - launch_time_left
 		ai_launch_delay = minf(ai_launch_delay, elapsed + 0.30)
 
 	_check_enter_live_duel()
@@ -635,7 +521,7 @@ func _launch_ai_gasing() -> void:
 	var spread: float = lerpf(1.7, 0.65, skill)
 	var land_xz := Vector2(randf_range(-spread, spread), randf_range(-1.6, 0.55))
 	var start_pos := Vector3(clampf(land_xz.x * 0.35, -2.0, 2.0), 3.10, -5.65)
-	var launch_rpm: float = float(ai_gasing.stats["max_rpm"]) * lerpf(0.82, 1.05, skill)
+	var launch_rpm: float = float(ai_gasing.stats["max_rpm"]) * lerpf(0.84, 1.04, skill)
 	var skid: float = 3.5 if not player_is_attacker else 2.7
 
 	ai_gasing.launch_throw(start_pos, land_xz, launch_rpm, not player_is_attacker, randf_range(-0.72, 0.72), skid)
@@ -651,33 +537,33 @@ func _check_enter_live_duel() -> void:
 	phase = Phase.LIVE_DUEL
 	round_timer = 0.0
 	round_clashes = 0
-	serbu_cd = 1.1
-	imbang_cd = 1.0
-	ai_serbu_cd = lerpf(5.4, 3.3, float(stage.get("ai_skill", 0.55)))
-	_countdown_panel.visible = false
+	serang_cd = 0.75
+	bertahan_cd = 0.60
+	hud_overlay.countdown_panel.visible = false
 	arena.vfx.set_aim_visible(false)
 	arena.set_cam_mode(ArenaWorld.CamMode.ACTION, Vector3.ZERO, 3.8)
 
-	# Switch 3D Glass Controls into Free Multi-Clash Duel Mode!
+	# Switch Large 3D Glass Controls into Full Skill Combat Mode!
 	hud_ctrl.is_launch_phase = false
+	hud_ctrl.show_fast_btn = true
+	hud_ctrl.fast_active = false
 	hud_ctrl.bar_mode_rpm = true
 	hud_ctrl.bar_label_top = "RPM"
-	hud_ctrl.primary_label = "SERBU!"
+	hud_ctrl.primary_label = "SERANG"
 	hud_ctrl.primary_color = Color(1.0, 0.44, 0.14)
 	hud_ctrl.sec1_icon = "shield"
-	hud_ctrl.sec1_label = "IMBANG"
-	hud_ctrl.sec2_icon = "fast"
-	hud_ctrl.sec2_label = "2×"
-	hud_ctrl.sec2_active = false
+	hud_ctrl.sec1_label = "BERTAHAN"
+	hud_ctrl.sec2_icon = "jurus"
+	hud_ctrl.sec2_label = "JURUS 0%"
 	_update_live_duel_banner()
-	_hint_lbl.text = "Gasing beradu bebas di mangkok! Pantulan dinding TIDAK kalah — yang berhenti duluan kalah! (Garis merah = RPM Lawan)"
+	hud_overlay.hint_lbl.text = "⚡ SERANG dekat = Kritis! • 🛡️ BERTAHAN saat lawan nyala merah = TANGKIS SEMPURNA! • 🔥 JURUS saat 100%!"
 
 
 func _update_live_duel_banner() -> void:
 	if mode == Mode.ADU_URI:
-		_hud_role_lbl.text = "💥 BENTROK: %d×  •  ⏱ %.1f dtk  •  SIAPA PALING AWET!" % [round_clashes, uri_elapsed]
+		hud_overlay.role_lbl.text = "💥 BENTROK: %d×  •  ⏱ %.1f dtk  •  YANG BERHENTI DULUAN KALAH!" % [round_clashes, uri_elapsed]
 	else:
-		_hud_role_lbl.text = "💥 BENTROK RONDE INI: %d×  •  YANG BERHENTI DULUAN KALAH!" % round_clashes
+		hud_overlay.role_lbl.text = "💥 BENTROK: %d×  •  TANGKIS: %d  •  YANG BERHENTI DULUAN KALAH!" % [round_clashes, parries_match]
 
 
 func _launch_practice_gasing() -> void:
@@ -690,11 +576,11 @@ func _launch_practice_gasing() -> void:
 		perfect_throws += 1
 		practice_score += 50
 		SfxManager.play_perfect_chime()
-		_show_callout("⚡ LECUTAN SEMPURNA! +50", 1.0)
+		hud_overlay.show_callout("⚡ LECUTAN SEMPURNA! +50", 1.0)
 
 	var land_xz: Vector2 = aim_xz
-	if land_xz.length() > 4.20:
-		land_xz = land_xz.normalized() * 4.20
+	if land_xz.length() > ConeSurface.AIM_MAX_RADIUS:
+		land_xz = land_xz.normalized() * ConeSurface.AIM_MAX_RADIUS
 	var start_pos := Vector3(clampf(land_xz.x * 0.35, -2.0, 2.0), 3.10, 5.65)
 	_spawn_player_gasing()
 	player_gasing.launch_throw(start_pos, land_xz, float(p_stats["max_rpm"]) * rpm_ratio, true, _curve_value(), 3.6)
@@ -707,7 +593,7 @@ func _launch_practice_gasing() -> void:
 	hud_ctrl.is_launch_phase = false
 	hud_ctrl.bar_mode_rpm = true
 	hud_ctrl.bar_label_top = "RPM"
-	hud_ctrl.primary_label = "SERBU!"
+	hud_ctrl.primary_label = "SERANG"
 	arena.set_cam_mode(ArenaWorld.CamMode.ACTION, Vector3(land_xz.x, 0.0, land_xz.y), 3.4)
 	phase = Phase.PRACTICE_SPIN
 	_update_practice_hud()
@@ -716,7 +602,7 @@ func _launch_practice_gasing() -> void:
 func _handle_launch_timeout() -> void:
 	pulling_string = false
 	arena.vfx.set_aim_visible(false)
-	_countdown_panel.visible = false
+	hud_overlay.countdown_panel.visible = false
 	SfxManager.play_timeout_penalty()
 	arena.add_shake(0.55)
 
@@ -737,7 +623,6 @@ func _on_gasing_landed(_body: GasingBody, pos: Vector3, is_pangkah: bool) -> voi
 
 
 func _on_gasing_wall_hit(_body: GasingBody, pos: Vector3, speed: float) -> void:
-	# Realistic wooden rim bounce! Never eliminates the top — bounces back down into the cone bowl!
 	var inten: float = clampf(speed / 7.5, 0.22, 1.05)
 	SfxManager.play_wall_bounce(inten)
 	arena.vfx.spawn_wood_chips(pos, 8 if speed > 3.5 else 4)
@@ -755,7 +640,6 @@ func _on_gasing_toppled(body: GasingBody) -> void:
 	arena.vfx.spawn_dust(body.position, 16, 1.2)
 	arena.add_shake(0.32)
 
-	# Photo-finish guard: if the rival ALSO already toppled in the same split-second, compare remaining RPM!
 	var rival: GasingBody = ai_gasing if body.is_player else player_gasing
 	if rival != null and not rival.is_alive():
 		var p_rpm: float = player_gasing.rpm if player_gasing != null else 0.0
@@ -763,7 +647,7 @@ func _on_gasing_toppled(body: GasingBody) -> void:
 		if p_rpm >= a_rpm:
 			pangkah_kos_match += 1
 			SaveData.record_pangkah_ko()
-			_finish_round(true, "⚡ PHOTO-FINISH! ANDA MASIH BERPUTAR LEBIH LAMA! (%d× BENTROK)" % round_clashes)
+			_finish_round(true, "⚡ PHOTO-FINISH! ANDA BERPUTAR LEBIH LAMA! (%d× BENTROK)" % round_clashes)
 		else:
 			_finish_round(false, "💥 PHOTO-FINISH! GASING ANDA BERHENTI DULUAN! (%d× BENTROK)" % round_clashes)
 		return
@@ -784,13 +668,14 @@ func _finish_round(player_won: bool, banner: String) -> void:
 	Engine.time_scale = 1.0
 	SfxManager.stop_spin_hum()
 	hud_ctrl.controls_enabled = false
-	_countdown_panel.visible = false
+	hud_ctrl.show_fast_btn = false
+	hud_overlay.countdown_panel.visible = false
 
 	if player_gasing != null:
 		SaveData.record_uri_time(player_gasing.spin_time)
 
 	if mode == Mode.ADU_URI:
-		_show_callout(banner, 2.3)
+		hud_overlay.show_callout(banner, 2.3, UiTheme.COL_BRASS if player_won else Color(1.0, 0.42, 0.32))
 		if player_won:
 			player_score = 1
 			SfxManager.play_victory()
@@ -806,8 +691,9 @@ func _finish_round(player_won: bool, banner: String) -> void:
 	else:
 		ai_score += 1
 		SfxManager.play_defeat()
-	_hud_score_lbl.text = "RONDE %d  •  %d - %d  (Target %d)" % [round_num, player_score, ai_score, WIN_SCORE]
-	_show_callout(banner, 2.2)
+	var win_target: int = CombatConfig.get_i("win_score", 3)
+	hud_overlay.score_lbl.text = "RONDE %d  •  %d - %d  (Target %d)" % [round_num, player_score, ai_score, win_target]
+	hud_overlay.show_callout(banner, 2.2, UiTheme.COL_BRASS if player_won else Color(1.0, 0.42, 0.32))
 	_phase_wait = 2.3
 
 
@@ -816,6 +702,7 @@ func _complete_match_now() -> void:
 	Engine.time_scale = 1.0
 	SfxManager.stop_spin_hum()
 	hud_ctrl.controls_enabled = false
+	hud_ctrl.show_fast_btn = false
 	arena.vfx.set_aim_visible(false)
 
 	var won: bool = false
@@ -830,19 +717,20 @@ func _complete_match_now() -> void:
 		subtitle = "Target Bambu: %d / %d  •  Skor: %d" % [practice_hits, targets.size(), practice_score]
 	elif mode == Mode.ADU_URI:
 		won = player_score > ai_score
-		reward = int(round(float(stage["reward"]) * 0.75)) if won else 30
+		reward = int(round(float(stage["reward"]) * 0.75)) + parries_match * 12 if won else 30 + parries_match * 8
 		SaveData.add_coins(reward)
-		subtitle = "Durasi Adu Uri: %.1f dtk  •  Bentrok: %d×  (Rekor %.1f dtk)" % [uri_elapsed, clash_count, SaveData.best_uri_sec]
+		subtitle = "Durasi: %.1f dtk  •  Bentrok: %d×  •  Tangkis: %d" % [uri_elapsed, clash_count, parries_match]
 	else:
 		won = player_score > ai_score
+		var skill_bonus: int = parries_match * 15 + jurus_match * 10
 		if won:
-			reward = int(stage["reward"]) + pangkah_kos_match * 20
+			reward = int(stage["reward"]) + pangkah_kos_match * 15 + skill_bonus
 			SaveData.record_stage_win(int(stage["index"]), reward)
 		else:
-			reward = 30
+			reward = 30 + skill_bonus
 			SaveData.add_coins(reward)
-		subtitle = "Skor %d - %d  •  Total Bentrok: %d×  •  Menang Putaran: %d  •  Lecutan ★: %d" % [
-			player_score, ai_score, clash_count, pangkah_kos_match, perfect_throws
+		subtitle = "Skor %d - %d  •  Bentrok: %d×  •  Tangkis ★: %d  •  Jurus: %d" % [
+			player_score, ai_score, clash_count, parries_match, jurus_match
 		]
 
 	emit_signal("match_completed", {
@@ -856,12 +744,6 @@ func _complete_match_now() -> void:
 	})
 
 
-func _show_callout(text: String, duration: float = 1.3) -> void:
-	_callout_lbl.text = text
-	_callout_panel.visible = true
-	_callout_timer = duration
-
-
 func _move_aim_from_screen(screen_pos: Vector2) -> void:
 	if phase != Phase.SIMUL_LAUNCH and phase != Phase.PRACTICE_AIM:
 		return
@@ -871,8 +753,8 @@ func _move_aim_from_screen(screen_pos: Vector2) -> void:
 	if not bool(res["hit"]):
 		return
 	var xz: Vector2 = res["xz"] as Vector2
-	if xz.length() > 4.20:
-		xz = xz.normalized() * 4.20
+	if xz.length() > ConeSurface.AIM_MAX_RADIUS:
+		xz = xz.normalized() * ConeSurface.AIM_MAX_RADIUS
 	aim_xz = xz
 
 
@@ -888,6 +770,8 @@ func _input(event: InputEvent) -> void:
 			_on_sec1_pressed()
 		elif ke.keycode == KEY_Q and ke.pressed and not ke.echo:
 			_on_sec2_pressed()
+		elif ke.keycode == KEY_F and ke.pressed and not ke.echo:
+			_on_fast_pressed()
 
 
 func _get_steer_input() -> Vector2:
@@ -903,35 +787,6 @@ func _get_steer_input() -> Vector2:
 	return v.limit_length(1.0)
 
 
-func _update_top_rpm_cards() -> void:
-	if player_gasing != null:
-		_p_rpm_bar.value = player_gasing.rpm
-		var st_p: String = player_gasing.get_status_text()
-		_p_rpm_lbl.text = "%d RPM • %s" % [int(round(player_gasing.rpm)), st_p]
-		_p_rpm_lbl.add_theme_color_override(
-			"font_color",
-			Color(1.0, 0.34, 0.24) if player_gasing.is_wobbling_hard() else UiTheme.COL_BRASS
-		)
-	else:
-		_p_rpm_bar.value = 0.0
-		_p_rpm_lbl.text = "TERLECUT" if player_launched else "SIAP"
-		_p_rpm_lbl.add_theme_color_override("font_color", UiTheme.COL_BRASS)
-
-	if mode != Mode.LATIHAN:
-		if ai_gasing != null:
-			_ai_rpm_bar.value = ai_gasing.rpm
-			var st_a: String = ai_gasing.get_status_text()
-			_ai_rpm_lbl.text = "%d RPM • %s" % [int(round(ai_gasing.rpm)), st_a]
-			_ai_rpm_lbl.add_theme_color_override(
-				"font_color",
-				Color(1.0, 0.72, 0.22) if ai_gasing.is_wobbling_hard() else UiTheme.COL_BRASS
-			)
-		else:
-			_ai_rpm_bar.value = 0.0
-			_ai_rpm_lbl.text = "TERLECUT" if ai_launched else "SIAP"
-			_ai_rpm_lbl.add_theme_color_override("font_color", UiTheme.COL_BRASS)
-
-
 func _update_audio_spin_hum() -> void:
 	var best_ratio: float = 0.0
 	var max_wob: float = 0.0
@@ -944,8 +799,104 @@ func _update_audio_spin_hum() -> void:
 		spinning_any = true
 		best_ratio = maxf(best_ratio, ai_gasing.rpm / 3200.0)
 		max_wob = maxf(max_wob, clampf(ai_gasing.tilt_angle / 0.85, 0.0, 1.0))
-	var allow_hum: bool = spinning_any and (phase == Phase.LIVE_DUEL or phase == Phase.PRACTICE_SPIN)
-	SfxManager.update_spin_hum(best_ratio, max_wob, allow_hum)
+	SfxManager.update_spin_hum(best_ratio, max_wob, spinning_any and (phase == Phase.LIVE_DUEL or phase == Phase.PRACTICE_SPIN))
+
+
+func _handle_ai_event(ai_ev: Dictionary) -> void:
+	var ev: String = String(ai_ev.get("event", "none"))
+	if ev == "telegraph":
+		SfxManager.play_telegraph_warn()
+		var is_j: bool = bool(ai_ev.get("is_jurus", false))
+		hud_overlay.show_callout(
+			"⚠ AWAS JURUS LAWAN! TEKAN 🛡️ BERTAHAN!" if is_j else "⚠ LAWAN ANCANG SERANG! SIAP 🛡️ BERTAHAN!",
+			0.75,
+			Color(1.0, 0.34, 0.24)
+		)
+	elif ev == "serang":
+		SfxManager.play_serbu_dash()
+		if ai_gasing != null:
+			arena.vfx.spawn_shockwave(ai_gasing.position, Color(1.0, 0.34, 0.22), 1.5)
+	elif ev == "bertahan":
+		SfxManager.play_guard_up()
+		if ai_gasing != null:
+			arena.vfx.spawn_shockwave(ai_gasing.position, Color(0.28, 0.88, 1.0), 1.45)
+	elif ev == "jurus":
+		SfxManager.play_jurus_burst()
+		if ai_gasing != null:
+			arena.vfx.spawn_jurus_burst(ai_gasing.position + Vector3(0, 0.4, 0))
+			var d: Dictionary = ai_ev.get("data", {}) as Dictionary
+			hud_overlay.show_callout("🔥 JURUS LAWAN: %s!" % String(d.get("jurus_name", "PANGKAH")), 1.0, Color(1.0, 0.38, 0.32))
+
+
+func _handle_clash_result(col: Dictionary) -> void:
+	clash_count += 1
+	round_clashes += 1
+	var outcome: String = String(col.get("outcome", "normal"))
+	var telak: bool = bool(col.get("telak", false))
+	var pos: Vector3 = col["pos"] as Vector3
+	var inten: float = float(col.get("intensity", 0.7))
+
+	_update_live_duel_banner()
+
+	if outcome == "perfect_parry":
+		var parrier: GasingBody = col.get("parrier") as GasingBody
+		SfxManager.play_parry_clang()
+		arena.vfx.spawn_parry_burst(pos)
+		arena.add_shake(0.72)
+		if parrier != null and parrier.is_player:
+			parries_match += 1
+			SaveData.record_parry()
+			hud_overlay.show_callout("🛡️⚡ TANGKIS SEMPURNA! +145 RPM & +42% JURUS!", 1.25, Color(0.36, 0.96, 1.0))
+		else:
+			hud_overlay.show_callout("🛡️ LAWAN MENANGKIS SERANGAN!", 1.05, Color(1.0, 0.48, 0.28))
+		_trigger_slowmo(0.28, 0.18)
+		return
+
+	if outcome == "guard_block":
+		SfxManager.play_pangkah_clash(false, inten * 0.8)
+		arena.vfx.spawn_shockwave(pos, Color(0.28, 0.86, 1.0), 1.8)
+		arena.vfx.spawn_sparks(pos, 10, false, Color(0.36, 0.90, 1.0))
+		arena.add_shake(0.28)
+		var blocker: GasingBody = col.get("blocker") as GasingBody
+		if blocker != null and blocker.is_player:
+			hud_overlay.show_callout("🛡️ TAHAN KOKOH! (+22% JURUS)", 0.85, Color(0.42, 0.92, 1.0))
+		return
+
+	if outcome == "clash_explosion":
+		SfxManager.play_pangkah_clash(true, 1.25)
+		arena.vfx.spawn_jurus_burst(pos)
+		arena.add_shake(0.75)
+		hud_overlay.show_callout("💥 ADU SERANG DAHSYAT! #%d!" % round_clashes, 1.05, Color(1.0, 0.84, 0.24))
+		_trigger_slowmo(0.32, 0.15)
+		return
+
+	SfxManager.play_pangkah_clash(telak, inten)
+	arena.vfx.spawn_sparks(pos, 14 if telak else 9, telak)
+	arena.vfx.spawn_dust(Vector3(pos.x, ConeSurface.bowl_y(Vector2(pos.x, pos.z).length()), pos.z), 9, 1.05 if telak else 0.72)
+	arena.add_shake(0.62 if telak else 0.30)
+
+	if outcome == "jurus":
+		arena.vfx.spawn_jurus_burst(pos)
+		hud_overlay.show_callout("🔥 HANTAMAN JURUS TELAK! #%d!" % round_clashes, 1.10, Color(1.0, 0.56, 1.0))
+		_trigger_slowmo(0.30, 0.16)
+	elif outcome == "crit":
+		arena.vfx.spawn_shockwave(pos, Color(1.0, 0.82, 0.18), 2.7)
+		hud_overlay.show_callout("⚡ SERANG KRITIS! #%d!" % round_clashes, 1.00, Color(1.0, 0.88, 0.22))
+		_trigger_slowmo(0.36, 0.13)
+	elif outcome == "telak":
+		arena.vfx.spawn_shockwave(pos, Color(1.0, 0.72, 0.20), 2.4)
+		hud_overlay.show_callout("💥 BENTROK #%d TELAK!" % round_clashes, 0.95)
+		_trigger_slowmo(0.38, 0.12)
+	elif round_clashes >= 3 and (round_clashes % 3 == 0):
+		hud_overlay.show_callout("🔥 ADU BEBAS #%d!" % round_clashes, 0.82)
+
+
+func _trigger_slowmo(scale_val: float, dur: float) -> void:
+	if fast_forward or _slowmo_cd > 0.0:
+		return
+	Engine.time_scale = scale_val
+	_slowmo_timer = dur
+	_slowmo_cd = CombatConfig.get_f("slowmo_cooldown", 1.55)
 
 
 func _process(delta: float) -> void:
@@ -955,16 +906,10 @@ func _process(delta: float) -> void:
 		_slowmo_timer -= unscaled_dt
 		if _slowmo_timer <= 0.0:
 			Engine.time_scale = 2.0 if fast_forward else 1.0
-
 	if _slowmo_cd > 0.0:
 		_slowmo_cd = maxf(0.0, _slowmo_cd - unscaled_dt)
+	hud_overlay.step_callout(unscaled_dt)
 
-	if _callout_timer > 0.0:
-		_callout_timer -= unscaled_dt
-		if _callout_timer <= 0.0:
-			_callout_panel.visible = false
-
-	# Step physics (freeze decay until both are in LIVE_DUEL so early thrower isn't unfairly drained!)
 	var live_decay: bool = (phase == Phase.LIVE_DUEL or phase == Phase.PRACTICE_SPIN or phase == Phase.ROUND_END)
 	if player_gasing != null:
 		player_gasing.step_physics(delta, live_decay)
@@ -973,7 +918,7 @@ func _process(delta: float) -> void:
 	for tb in targets:
 		tb.step_physics(delta)
 
-	_update_top_rpm_cards()
+	hud_overlay.update_rpm_cards(player_gasing, ai_gasing, player_launched, ai_launched, mode == Mode.LATIHAN)
 	_update_audio_spin_hum()
 
 	match phase:
@@ -986,7 +931,7 @@ func _process(delta: float) -> void:
 
 		Phase.SIMUL_LAUNCH:
 			launch_time_left -= unscaled_dt
-			var elapsed: float = LAUNCH_WINDOW_SEC - launch_time_left
+			var elapsed: float = CombatConfig.get_f("launch_window_sec", 4.5) - launch_time_left
 
 			var ceil_s: int = int(ceil(maxf(0.0, launch_time_left)))
 			if ceil_s < _last_tick_sec and ceil_s > 0:
@@ -997,9 +942,9 @@ func _process(delta: float) -> void:
 				_launch_ai_gasing()
 
 			var urgent: bool = launch_time_left <= 1.8
-			_countdown_lbl.text = "⏱ LEMPAR BARENG: %.1f dtk" % maxf(0.0, launch_time_left)
-			_countdown_lbl.add_theme_color_override("font_color", Color(1.0, 0.30, 0.22) if urgent else UiTheme.COL_BRASS)
-			_launch_status_lbl.text = "ANDA: %s   |   LAWAN: %s" % [
+			hud_overlay.countdown_lbl.text = "⏱ LEMPAR BARENG: %.1f dtk" % maxf(0.0, launch_time_left)
+			hud_overlay.countdown_lbl.add_theme_color_override("font_color", Color(1.0, 0.30, 0.22) if urgent else UiTheme.COL_BRASS)
+			hud_overlay.launch_status_lbl.text = "ANDA: %s   |   LAWAN: %s" % [
 				"✓ TERLECUT" if player_launched else "SIAP...",
 				"✓ TERLECUT" if ai_launched else "SIAP..."
 			]
@@ -1022,62 +967,49 @@ func _process(delta: float) -> void:
 			if player_gasing != null and player_gasing.state == GasingBody.State.SPINNING:
 				uri_elapsed = player_gasing.spin_time
 
-			# Update skill cooldowns & Full-Height RPM Bar (including Rival RPM red marker!)
-			serbu_cd = maxf(0.0, serbu_cd - delta)
-			imbang_cd = maxf(0.0, imbang_cd - delta)
-			hud_ctrl.primary_cd_ratio = serbu_cd / SERBU_COOLDOWN
-			hud_ctrl.sec1_cd_ratio = imbang_cd / IMBANG_COOLDOWN
+			var s_cd_max: float = CombatConfig.get_f("serang_cooldown", 2.35)
+			var b_cd_max: float = CombatConfig.get_f("bertahan_cooldown", 2.75)
+			serang_cd = maxf(0.0, serang_cd - delta)
+			bertahan_cd = maxf(0.0, bertahan_cd - delta)
+			hud_ctrl.primary_cd_ratio = serang_cd / maxf(0.1, s_cd_max)
+			hud_ctrl.sec1_cd_ratio = bertahan_cd / maxf(0.1, b_cd_max)
+
+			# Live Skill Button indicators (Crit-Ready Glow on SERANG, Active Shield on BERTAHAN, Gauge on JURUS!)
 			if player_gasing != null:
 				var ref_rpm: float = maxf(player_gasing.max_rpm, ai_gasing.max_rpm if ai_gasing != null else 3200.0)
 				hud_ctrl.bar_value = clampf(player_gasing.rpm / maxf(1.0, ref_rpm), 0.0, 1.0)
 				hud_ctrl.bar_value_text = "%d" % int(round(player_gasing.rpm))
 				if ai_gasing != null:
 					hud_ctrl.bar_rival_value = clampf(ai_gasing.rpm / maxf(1.0, ref_rpm), 0.0, 1.0)
+					var my_xz := Vector2(player_gasing.position.x, player_gasing.position.z)
+					var dist_r: float = my_xz.distance_to(Vector2(ai_gasing.position.x, ai_gasing.position.z))
+					var in_crit: bool = (serang_cd <= 0.0) and (dist_r <= CombatConfig.get_f("serang_crit_dist", 2.55) or my_xz.length() >= CombatConfig.get_f("serang_crit_slope_r", 1.85))
+					hud_ctrl.primary_crit_glow = in_crit
+					hud_ctrl.primary_label = "KRITIS!" if in_crit else "SERANG"
+				hud_ctrl.sec1_active = player_gasing.is_guarding()
+				hud_ctrl.sec1_label = "TANGKIS!" if player_gasing.is_in_parry_window() else ("PERISAI" if player_gasing.is_guarding() else "BERTAHAN")
+				hud_ctrl.sec2_gauge_ratio = player_gasing.jurus_gauge
+				hud_ctrl.sec2_ready = (player_gasing.jurus_gauge >= 0.999)
+				hud_ctrl.sec2_label = "JURUS!" if hud_ctrl.sec2_ready else "JURUS %d%%" % int(round(player_gasing.jurus_gauge * 100.0))
+
 			_update_live_duel_banner()
 
-			# Subtle player lean bias on the cone bowl (authentic free-spin feel!)
-			var steer: Vector2 = _get_steer_input()
+			# Player lean steering
 			if player_gasing != null:
-				player_gasing.apply_lean_steer(steer, delta)
+				player_gasing.apply_lean_steer(_get_steer_input(), delta)
 
-			# Natural AI physics: mostly lets the cone bowl carry free clashes, with occasional tactical lunges!
-			if ai_gasing != null and player_gasing != null and ai_gasing.state == GasingBody.State.SPINNING and player_gasing.state == GasingBody.State.SPINNING:
-				var skill: float = float(stage.get("ai_skill", 0.55))
-				var to_player := Vector2(player_gasing.position.x - ai_gasing.position.x, player_gasing.position.z - ai_gasing.position.z)
-				if to_player.length() > 1.8:
-					ai_gasing.apply_lean_steer(to_player.normalized() * lerpf(0.18, 0.44, skill), delta)
-				ai_serbu_cd -= delta
-				if ai_serbu_cd <= 0.0 and to_player.length() > 1.2 and to_player.length() < 3.8 and ai_gasing.rpm > 950.0:
-					ai_serbu_cd = lerpf(5.6, 3.3, skill)
-					if ai_gasing.trigger_serbu(Vector2(player_gasing.position.x, player_gasing.position.z)):
-						SfxManager.play_serbu_dash()
-						arena.vfx.spawn_shockwave(ai_gasing.position, Color(1.0, 0.34, 0.22), 1.45)
+			# Modular AI Brain tick (Telegraph -> Serang / Bertahan / Jurus!)
+			var ai_ev: Dictionary = ai_brain.step(delta, ai_gasing, player_gasing)
+			if String(ai_ev.get("event", "none")) != "none":
+				_handle_ai_event(ai_ev)
 
-			# Free Multi-Clash Cone Bowl Collision!
+			# Modular Clash Resolution (Newtonian + Skill Combat!)
 			if player_gasing != null and ai_gasing != null:
-				var col: Dictionary = GasingBody.resolve_pair_collision(player_gasing, ai_gasing)
-				if bool(col["hit"]):
-					clash_count += 1
-					round_clashes += 1
-					var telak: bool = bool(col["telak"])
-					var pos: Vector3 = col["pos"] as Vector3
-					var inten: float = float(col["intensity"])
-					SfxManager.play_pangkah_clash(telak, inten)
-					arena.vfx.spawn_sparks(pos, 14 if telak else 9, telak)
-					arena.vfx.spawn_dust(Vector3(pos.x, GasingBody.bowl_y(Vector2(pos.x, pos.z).length()), pos.z), 9, 1.05 if telak else 0.72)
-					arena.add_shake(0.58 if telak else 0.30)
-					_update_live_duel_banner()
-					if telak:
-						arena.vfx.spawn_shockwave(pos, Color(1.0, 0.72, 0.20), 2.5)
-						_show_callout("💥 BENTROK #%d TELAK!" % round_clashes, 0.95)
-						if not fast_forward and _slowmo_cd <= 0.0:
-							Engine.time_scale = 0.36
-							_slowmo_timer = 0.13
-							_slowmo_cd = SLOWMO_COOLDOWN
-					elif round_clashes >= 3 and (round_clashes % 3 == 0):
-						_show_callout("🔥 ADU BEBAS #%d!" % round_clashes, 0.85)
+				var col: Dictionary = ClashResolver.resolve(player_gasing, ai_gasing)
+				if bool(col.get("hit", false)):
+					_handle_clash_result(col)
 
-			# Dynamic zoom camera follows midpoint & closes in dramatically when both tops clash/wobble closely!
+			# Dynamic Auto-Zoom Camera tracking midpoint & distance!
 			if player_gasing != null and ai_gasing != null:
 				var mid: Vector3 = (player_gasing.position + ai_gasing.position) * 0.5
 				var spread: float = Vector2(
@@ -1100,7 +1032,7 @@ func _process(delta: float) -> void:
 						arena.vfx.spawn_dust(tb.position, 12, 1.0)
 						arena.vfx.spawn_sparks(tb.position + Vector3(0, 0.5, 0), 10, false)
 						arena.add_shake(0.35)
-						_show_callout("🎯 KENA TARGET! +120", 0.95)
+						hud_overlay.show_callout("🎯 KENA TARGET! +120", 0.95)
 						_update_practice_hud()
 
 			var all_down: bool = (practice_hits >= targets.size())
@@ -1108,7 +1040,7 @@ func _process(delta: float) -> void:
 				if all_down:
 					practice_score += practice_throws_left * 80
 					SfxManager.play_victory()
-					_show_callout("🔥 SEMUA TARGET BAMBU JATUH!", 1.8)
+					hud_overlay.show_callout("🔥 SEMUA TARGET BAMBU JATUH!", 1.8)
 					phase = Phase.ROUND_END
 					_phase_wait = 1.9
 				elif practice_throws_left <= 0:
@@ -1120,9 +1052,10 @@ func _process(delta: float) -> void:
 		Phase.ROUND_END:
 			_phase_wait -= unscaled_dt
 			if _phase_wait <= 0.0:
+				var win_target: int = CombatConfig.get_i("win_score", 3)
 				if mode == Mode.LATIHAN or mode == Mode.ADU_URI:
 					_complete_match_now()
-				elif player_score >= WIN_SCORE or ai_score >= WIN_SCORE:
+				elif player_score >= win_target or ai_score >= win_target:
 					_complete_match_now()
 				else:
 					round_num += 1
@@ -1133,8 +1066,8 @@ func _update_aim_visuals(unscaled_dt: float) -> void:
 	var steer: Vector2 = _get_steer_input()
 	if steer.length() > 0.05:
 		aim_xz += steer * unscaled_dt * 4.4
-		if aim_xz.length() > 4.20:
-			aim_xz = aim_xz.normalized() * 4.20
+		if aim_xz.length() > ConeSurface.AIM_MAX_RADIUS:
+			aim_xz = aim_xz.normalized() * ConeSurface.AIM_MAX_RADIUS
 
 	var locked: bool = (aim_xz.length() < 0.85)
 	if mode == Mode.LATIHAN:

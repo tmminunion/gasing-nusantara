@@ -1,7 +1,7 @@
 class_name TargetBambu
 extends Node3D
 
-# TargetBambu.gd — Target bambu tradisional untuk mode Latihan Pangkah (akurasi lemparan!).
+# modules/physics/TargetBambu.gd — Target bambu tradisional untuk mode Latihan Pangkah (akurasi lemparan).
 
 const RADIUS := 0.28
 
@@ -13,7 +13,7 @@ var pivot: Node3D
 
 
 func setup(pos_xz: Vector2) -> void:
-	position = Vector3(pos_xz.x, GasingBody.bowl_y(pos_xz.length()), pos_xz.y)
+	position = Vector3(pos_xz.x, ConeSurface.bowl_y(pos_xz.length()), pos_xz.y)
 	standing = true
 	vel = Vector2.ZERO
 	fall_angle = 0.0
@@ -50,7 +50,6 @@ func check_hit(gasing: GasingBody) -> bool:
 		var dir: Vector2 = delta.normalized() if delta.length() > 0.01 else Vector2(0.0, -1.0)
 		vel = dir * (4.6 + gasing.vel.length() * 0.65)
 		fall_axis = Vector3(-dir.y, 0.0, dir.x).normalized()
-		# Slight kick back on gasing
 		gasing.vel *= 0.65
 		return true
 	return false
@@ -65,6 +64,6 @@ func step_physics(dt: float) -> void:
 	if p.length() > 5.2:
 		p = p.normalized() * 5.2
 		vel *= -0.25
-	position = Vector3(p.x, GasingBody.bowl_y(p.length()) + sin(fall_angle) * 0.22, p.y)
+	position = Vector3(p.x, ConeSurface.bowl_y(p.length()) + sin(fall_angle) * 0.22, p.y)
 	if pivot != null and fall_axis.length_squared() > 0.01:
 		pivot.transform.basis = Basis(fall_axis, fall_angle)

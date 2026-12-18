@@ -215,7 +215,7 @@ func _build_lobby_ui() -> void:
 
 	_mode_btns.clear()
 	var mode_defs: Array = [
-		{"mode": MatchController.Mode.PANGKAH, "label": "ADU PANGKAH (3 POIN)"},
+		{"mode": MatchController.Mode.PANGKAH, "label": "ADU SKILL (3 POIN)"},
 		{"mode": MatchController.Mode.ADU_URI, "label": "ADU URI (STAMINA)"},
 		{"mode": MatchController.Mode.LATIHAN, "label": "LATIHAN BAMBU"}
 	]
@@ -223,7 +223,7 @@ func _build_lobby_ui() -> void:
 		var m_val: MatchController.Mode = md["mode"]
 		var mb := Button.new()
 		mb.text = String(md["label"])
-		mb.custom_minimum_size = Vector2(198, 52)
+		mb.custom_minimum_size = Vector2(210, 58)
 		mb.pressed.connect(func() -> void:
 			SfxManager.play_ui_click()
 			selected_mode = m_val
@@ -234,8 +234,8 @@ func _build_lobby_ui() -> void:
 
 	_play_btn = Button.new()
 	_play_btn.text = "MAIN SEKARANG ▶"
-	_play_btn.custom_minimum_size = Vector2(270, 56)
-	UiTheme.style_button(_play_btn, UiTheme.COL_EMERALD, Color.WHITE, 16, 20)
+	_play_btn.custom_minimum_size = Vector2(290, 64)
+	UiTheme.style_button(_play_btn, UiTheme.COL_EMERALD, Color.WHITE, 16, 22)
 	_play_btn.pressed.connect(func() -> void:
 		SfxManager.play_ui_click()
 		_launch_match(selected_mode)
@@ -302,8 +302,8 @@ func _map_accent(idx: int) -> Color:
 
 
 func _refresh_lobby_data() -> void:
-	_stats_lbl.text = "%d Menang  •  %d KO  •  Uri %.1f dtk" % [
-		SaveData.wins_total, SaveData.pangkah_kos, SaveData.best_uri_sec
+	_stats_lbl.text = "%d Menang  •  %d Tangkis  •  Uri %.1f dtk" % [
+		SaveData.wins_total, SaveData.parries_total, SaveData.best_uri_sec
 	]
 
 	_sfx_btn.text = "SFX ON" if SaveData.sfx_enabled else "SFX OFF"

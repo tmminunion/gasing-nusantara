@@ -1,8 +1,8 @@
 extends Node
 
-# SfxManager.gd — Synthesizer SFX prosedural 16-bit PCM WAV autentik untuk Gasing Nusantara:
-# Lecutan tali (whip-snap), benturan pangkah kayu+besi, pantulan dinding kayu, klotok-klotok sekarat,
-# dengung putaran gasing real-time (Spin Hum), tumbukan bambu, & chime pentatonis.
+# modules/audio/SfxManager.gd — Autoload Synthesizer SFX Prosedural 16-bit PCM WAV Gasing Nusantara.
+# Mencakup: Spin Hum real-time, whip-snap, pangkah kayu+besi, pantulan dinding kayu, klotok-klotok sekarat,
+# perisai Bertahan, CLANG Tangkis Sempurna (Parry), telegraph ancang-ancang, & ledakan Jurus Nusantara!
 
 const MIX_RATE := 22050
 
@@ -13,7 +13,7 @@ var _hum_player: AudioStreamPlayer
 
 
 func _ready() -> void:
-	for i in range(12):
+	for i in range(14):
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_pool.append(p)
@@ -117,6 +117,22 @@ func play_serbu_dash() -> void:
 	_play("serbu", -3.5, randf_range(0.95, 1.08))
 
 
+func play_guard_up() -> void:
+	_play("guard", -4.5, randf_range(0.96, 1.06))
+
+
+func play_parry_clang() -> void:
+	_play("parry", -1.2, randf_range(0.98, 1.05))
+
+
+func play_telegraph_warn() -> void:
+	_play("telegraph", -6.0, 1.0)
+
+
+func play_jurus_burst() -> void:
+	_play("jurus", -1.5, 1.0)
+
+
 func _build_all_sfx() -> void:
 	_streams["click"] = _gen_tone_burst(0.055, 620.0, 880.0, 0.45)
 	_streams["whip"] = _gen_whip(0.24, false)
@@ -135,6 +151,10 @@ func _build_all_sfx() -> void:
 	_streams["tick_urgent"] = _gen_tone_burst(0.08, 1080.0, 880.0, 0.58)
 	_streams["buzzer"] = _gen_melody([220.0, 185.0, 146.83], 0.13)
 	_streams["serbu"] = _gen_tone_burst(0.18, 280.0, 1180.0, 0.65)
+	_streams["guard"] = _gen_tone_burst(0.20, 440.0, 960.0, 0.58)
+	_streams["parry"] = _gen_parry_clang(0.42)
+	_streams["telegraph"] = _gen_tone_burst(0.14, 980.0, 1420.0, 0.42)
+	_streams["jurus"] = _gen_jurus_burst(0.48)
 
 
 func _pack_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -157,7 +177,6 @@ func _pack_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWA
 
 
 func _gen_spin_hum_loop() -> AudioStreamWAV:
-	# Seamless 0.5s looping wooden-top spin hum (exact integer harmonic cycles -> zero loop click!)
 	var n: int = int(MIX_RATE * 0.5)
 	var buf := PackedFloat32Array()
 	buf.resize(n)
@@ -166,7 +185,6 @@ func _gen_spin_hum_loop() -> AudioStreamWAV:
 	var lp: float = 0.0
 	for i in range(n):
 		var u: float = float(i) / float(n)
-		# Fundamental ~110 Hz (55 cycles per 0.5s) + warm wooden overtones + subtle rhythmic spin flutter
 		var mod: float = 0.84 + 0.16 * sin(TAU * 9.0 * u)
 		var tone: float = (
 			0.44 * sin(TAU * 55.0 * u)
@@ -178,6 +196,41 @@ func _gen_spin_hum_loop() -> AudioStreamWAV:
 		lp = lerpf(lp, air, 0.18)
 		buf[i] = clampf((tone * mod * 0.52 + lp * 0.18), -1.0, 1.0)
 	return _pack_wav(buf, true)
+
+
+func _gen_parry_clang(dur: float) -> AudioStreamWAV:
+	# Crisp metallic "CLANG-SHING!" bell ring when executing a Perfect Parry!
+	var n: int = int(dur * MIX_RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 909
+	for i in range(n):
+		var t: float = float(i) / float(MIX_RATE)
+		var ring1: float = sin(TAU * 1320.0 * t) * exp(-t * 6.2) * 0.48
+		var ring2: float = sin(TAU * 1980.0 * t) * exp(-t * 7.5) * 0.40
+		var ring3: float = sin(TAU * 2970.0 * t) * exp(-t * 10.0) * 0.30
+		var punch: float = sin(TAU * 260.0 * t) * exp(-t * 28.0) * 0.52
+		var spark: float = rng.randf_range(-1.0, 1.0) * exp(-t * 50.0) * 0.42
+		buf[i] = clampf((ring1 + ring2 + ring3 + punch + spark) * 0.72, -1.0, 1.0)
+	return _pack_wav(buf)
+
+
+func _gen_jurus_burst(dur: float) -> AudioStreamWAV:
+	# Deep Nusantara gong boom + ascending lightning surge!
+	var n: int = int(dur * MIX_RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var ph: float = 0.0
+	for i in range(n):
+		var t: float = float(i) / float(MIX_RATE)
+		var tn: float = float(i) / float(n)
+		var sweep_f: float = lerpf(210.0, 1560.0, pow(tn, 1.3))
+		ph += TAU * sweep_f / float(MIX_RATE)
+		var gong: float = (sin(TAU * 130.8 * t) + 0.65 * sin(TAU * 196.0 * t) + 0.4 * sin(TAU * 392.0 * t)) * exp(-t * 5.2) * 0.58
+		var surge: float = sin(ph) * sin(tn * PI) * 0.46
+		buf[i] = clampf((gong + surge) * 0.80, -1.0, 1.0)
+	return _pack_wav(buf)
 
 
 func _gen_tone_burst(dur: float, f0: float, f1: float, amp: float) -> AudioStreamWAV:
@@ -231,7 +284,6 @@ func _gen_pangkah(dur: float, telak: bool) -> AudioStreamWAV:
 
 
 func _gen_wall_bounce(dur: float) -> AudioStreamWAV:
-	# Hollow teak wooden bumper "DUK-TOK!" sound when rebounding off the stadium rim!
 	var n: int = int(dur * MIX_RATE)
 	var buf := PackedFloat32Array()
 	buf.resize(n)
@@ -247,7 +299,6 @@ func _gen_wall_bounce(dur: float) -> AudioStreamWAV:
 
 
 func _gen_rim_chatter(dur: float) -> AudioStreamWAV:
-	# Fast wooden rim knock-knock ("klotok!") on compacted clay during death wobble
 	var n: int = int(dur * MIX_RATE)
 	var buf := PackedFloat32Array()
 	buf.resize(n)

@@ -1,7 +1,7 @@
 class_name BengkelOverlay
 extends Control
 
-# BengkelOverlay.gd — Bengkel Rakit & Koleksi Gasing Nusantara 3D (Gasing Sculta, Paku/Paksi, & Tali Lilitan).
+# modules/ui/BengkelOverlay.gd — Bengkel Rakit & Koleksi Gasing Nusantara 3D (Gasing Sculta, Paku/Paksi, & Tali Lilitan).
 
 signal closed
 signal loadout_changed
@@ -27,7 +27,6 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	# Top Header Bar
 	var top_panel := PanelContainer.new()
 	top_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(UiTheme.COL_TEAK_DARK, UiTheme.COL_BRASS_DIM, 14, 2))
 	top_panel.position = Vector2(24, 18)
@@ -55,15 +54,14 @@ func _build_ui() -> void:
 	_coin_label = UiTheme.make_label("SEMUA TERBUKA", 15, Color(0.36, 0.96, 0.64), HORIZONTAL_ALIGNMENT_RIGHT)
 	th.add_child(_coin_label)
 
-	# Bottom-left Current Stats Card (under 3D live rotating Gasing on left side of screen!)
 	var stats_panel := PanelContainer.new()
 	stats_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(UiTheme.COL_TEAK_DARK, UiTheme.COL_BRASS_DIM, 16, 2))
 	stats_panel.anchor_top = 1.0
 	stats_panel.anchor_bottom = 1.0
 	stats_panel.offset_left = 24.0
 	stats_panel.offset_right = 584.0
-	stats_panel.offset_top = -252.0
-	stats_panel.offset_bottom = -22.0
+	stats_panel.offset_top = -260.0
+	stats_panel.offset_bottom = -20.0
 	add_child(stats_panel)
 
 	var sv := VBoxContainer.new()
@@ -88,25 +86,24 @@ func _build_ui() -> void:
 	grid.add_theme_constant_override("v_separation", 6)
 	sv.add_child(grid)
 
-	grid.add_child(UiTheme.make_label("Daya Pangkah", 14, UiTheme.COL_SUBTEXT))
-	_stat_pangkah = UiTheme.make_stat_bar(74, 100, Color(0.92, 0.36, 0.22))
+	grid.add_child(UiTheme.make_label("Daya Serang", 14, UiTheme.COL_SUBTEXT))
+	_stat_pangkah = UiTheme.make_stat_bar(82, 100, Color(0.92, 0.36, 0.22))
 	_stat_pangkah.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_child(_stat_pangkah)
 
-	grid.add_child(UiTheme.make_label("Awet Adu Uri", 14, UiTheme.COL_SUBTEXT))
-	_stat_uri = UiTheme.make_stat_bar(76, 100, Color(0.24, 0.82, 0.56))
+	grid.add_child(UiTheme.make_label("Awet Putaran", 14, UiTheme.COL_SUBTEXT))
+	_stat_uri = UiTheme.make_stat_bar(84, 100, Color(0.24, 0.82, 0.56))
 	_stat_uri.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_child(_stat_uri)
 
-	grid.add_child(UiTheme.make_label("Stabilitas Anti-Oleng", 14, UiTheme.COL_SUBTEXT))
-	_stat_stab = UiTheme.make_stat_bar(78, 100, Color(0.32, 0.72, 0.96))
+	grid.add_child(UiTheme.make_label("Stabilitas & Tangkis", 14, UiTheme.COL_SUBTEXT))
+	_stat_stab = UiTheme.make_stat_bar(84, 100, Color(0.32, 0.72, 0.96))
 	_stat_stab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_child(_stat_stab)
 
-	_rpm_label = UiTheme.make_label("Putaran Puncak: 3100 RPM", 15, UiTheme.COL_BRASS)
+	_rpm_label = UiTheme.make_label("Putaran Puncak: 3220 RPM", 14, UiTheme.COL_BRASS)
 	sv.add_child(_rpm_label)
 
-	# Right Side Selection Drawer (anchored right edge for wide Android screens!)
 	var right_panel := PanelContainer.new()
 	right_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(UiTheme.COL_TEAK_DARK, UiTheme.COL_BRASS, 18, 2))
 	right_panel.anchor_left = 1.0
@@ -123,17 +120,20 @@ func _build_ui() -> void:
 	rv.add_theme_constant_override("separation", 12)
 	right_panel.add_child(rv)
 
-	# 3 Category Tabs
 	var tab_row := HBoxContainer.new()
 	tab_row.add_theme_constant_override("separation", 8)
 	rv.add_child(tab_row)
 
-	var tab_titles: Array[String] = ["GASING (%d)" % GasingCatalog.GASINGS.size(), "PAKU / PAKSI (%d)" % GasingCatalog.PAKUS.size(), "TALI LILIT (%d)" % GasingCatalog.TALIS.size()]
+	var tab_titles: Array[String] = [
+		"GASING (%d)" % GasingCatalog.GASINGS.size(),
+		"PAKU / PAKSI (%d)" % GasingCatalog.PAKUS.size(),
+		"TALI LILIT (%d)" % GasingCatalog.TALIS.size()
+	]
 	for i in range(tab_titles.size()):
 		var tb := Button.new()
 		tb.text = tab_titles[i]
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.custom_minimum_size = Vector2(0, 46)
+		tb.custom_minimum_size = Vector2(0, 48)
 		var idx: int = i
 		tb.pressed.connect(func() -> void:
 			SfxManager.play_ui_click()
@@ -175,10 +175,10 @@ func refresh() -> void:
 	_stat_pangkah.value = float(stats["display_pangkah"])
 	_stat_uri.value = float(stats["display_uri"])
 	_stat_stab.value = float(stats["display_stability"])
-	_rpm_label.text = "⚡ Putaran Puncak: %d RPM   |   Paku: %s   |   Tali: %s" % [
+	_rpm_label.text = "🔥 Jurus: %s   |   ⚡ %d RPM   |   %s" % [
+		String(stats["jurus_name"]),
 		int(stats["display_rpm"]),
-		String(GasingCatalog.get_paku(SaveData.equipped_paku)["name"]),
-		String(GasingCatalog.get_tali(SaveData.equipped_tali)["name"])
+		String(GasingCatalog.get_paku(SaveData.equipped_paku)["name"])
 	]
 
 	for ch in _list_box.get_children():
@@ -186,38 +186,41 @@ func refresh() -> void:
 
 	if _tab_idx == 0:
 		for g in GasingCatalog.GASINGS:
+			var gd: Dictionary = g as Dictionary
 			_add_item_card(
-				String(g["id"]),
-				String(g["name"]),
-				"%s — %s" % [String(g["region"]), String(g["style"])],
-				String(g["desc"]),
-				int(g["price"]),
-				SaveData.is_gasing_unlocked(String(g["id"])),
-				SaveData.equipped_gasing == String(g["id"]),
+				String(gd["id"]),
+				String(gd["name"]),
+				"%s — Jurus: %s" % [String(gd["region"]), String(gd.get("jurus_name", "PANGKAH"))],
+				String(gd["desc"]),
+				int(gd["price"]),
+				SaveData.is_gasing_unlocked(String(gd["id"])),
+				SaveData.equipped_gasing == String(gd["id"]),
 				0
 			)
 	elif _tab_idx == 1:
 		for p in GasingCatalog.PAKUS:
+			var pd: Dictionary = p as Dictionary
 			_add_item_card(
-				String(p["id"]),
-				String(p["name"]),
+				String(pd["id"]),
+				String(pd["name"]),
 				"Ujung Paksi Logam",
-				String(p["desc"]),
-				int(p["price"]),
-				SaveData.is_paku_unlocked(String(p["id"])),
-				SaveData.equipped_paku == String(p["id"]),
+				String(pd["desc"]),
+				int(pd["price"]),
+				SaveData.is_paku_unlocked(String(pd["id"])),
+				SaveData.equipped_paku == String(pd["id"]),
 				1
 			)
 	else:
 		for t in GasingCatalog.TALIS:
+			var td: Dictionary = t as Dictionary
 			_add_item_card(
-				String(t["id"]),
-				String(t["name"]),
+				String(td["id"]),
+				String(td["name"]),
 				"Tali Lecutan",
-				String(t["desc"]),
-				int(t["price"]),
-				SaveData.is_tali_unlocked(String(t["id"])),
-				SaveData.equipped_tali == String(t["id"]),
+				String(td["desc"]),
+				int(td["price"]),
+				SaveData.is_tali_unlocked(String(td["id"])),
+				SaveData.equipped_tali == String(td["id"]),
 				2
 			)
 
@@ -254,7 +257,7 @@ func _add_item_card(
 	left.add_child(dl)
 
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(148, 52)
+	btn.custom_minimum_size = Vector2(154, 54)
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if equipped:
 		btn.text = "✓ DIPASANG"
@@ -265,9 +268,7 @@ func _add_item_card(
 		UiTheme.style_button(btn, UiTheme.COL_AMBER, Color.WHITE, 12, 15)
 	else:
 		btn.text = "PASANG"
-		var can_buy: bool = SaveData.coins >= price
-		UiTheme.style_button(btn, UiTheme.COL_EMERALD if can_buy else Color(0.32, 0.24, 0.20), Color.WHITE, 12, 15)
-		btn.disabled = not can_buy
+		UiTheme.style_button(btn, UiTheme.COL_AMBER, Color.WHITE, 12, 15)
 
 	btn.pressed.connect(func() -> void:
 		var ok: bool = false

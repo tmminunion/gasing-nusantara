@@ -1,6 +1,6 @@
 extends Node
 
-# BgmManager.gd — Loop BGM prosedural hangat bergaya Pentatonis Slendro Nusantara (marimba/saron + kenong lembut).
+# modules/audio/BgmManager.gd — Autoload Loop BGM Pentatonis Slendro Nusantara.
 
 const MIX_RATE := 22050
 
@@ -27,7 +27,6 @@ func apply_enabled() -> void:
 
 
 func _build_slendro_loop() -> AudioStreamWAV:
-	# 16-beat calm Nusantara Slendro melody (C4, D4, E4, G4, A4, C5, D5, E5)
 	var step_sec: float = 0.42
 	var steps: int = 16
 	var total_sec: float = step_sec * float(steps)
@@ -57,7 +56,6 @@ func _build_slendro_loop() -> AudioStreamWAV:
 			var pos: int = (start_s + k) % n
 			var t: float = float(k) / float(MIX_RATE)
 			var env: float = minf(1.0, t / 0.012) * exp(-t * 4.2)
-			# Soft wooden marimba + bronze saron shimmer
 			var s: float = (sin(TAU * f_m * t) + 0.24 * sin(TAU * f_m * 2.0 * t) * exp(-t * 6.0)) * env * 0.24
 			buf[pos] = clampf(buf[pos] + s, -1.0, 1.0)
 		if f_b > 0.0:

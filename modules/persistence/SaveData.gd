@@ -1,6 +1,6 @@
 extends Node
 
-# SaveData.gd — Simpan progres koin, koleksi gasing/paku/tali, turnamen Nusantara, rekor Adu Uri & audio.
+# modules/persistence/SaveData.gd — Autoload persistensi progres pemain (semua gasing, paku, tali, & map terbuka bebas tanpa VP/koin!).
 
 const SAVE_PATH := "user://gasing_nusantara_save.cfg"
 
@@ -16,6 +16,7 @@ var equipped_tali: String = "rami_klasik"
 var unlocked_stage: int = 99
 var wins_total: int = 0
 var pangkah_kos: int = 0
+var parries_total: int = 0
 var best_uri_sec: float = 0.0
 var best_practice_score: int = 0
 
@@ -38,6 +39,7 @@ func load_save() -> void:
 	unlocked_stage = 99
 	wins_total = int(cfg.get_value("stats", "wins_total", 0))
 	pangkah_kos = int(cfg.get_value("stats", "pangkah_kos", 0))
+	parries_total = int(cfg.get_value("stats", "parries_total", 0))
 	best_uri_sec = float(cfg.get_value("stats", "best_uri_sec", 0.0))
 	best_practice_score = int(cfg.get_value("stats", "best_practice_score", 0))
 	sfx_enabled = bool(cfg.get_value("audio", "sfx_enabled", true))
@@ -72,6 +74,7 @@ func save_now() -> void:
 	cfg.set_value("progress", "unlocked_stage", unlocked_stage)
 	cfg.set_value("stats", "wins_total", wins_total)
 	cfg.set_value("stats", "pangkah_kos", pangkah_kos)
+	cfg.set_value("stats", "parries_total", parries_total)
 	cfg.set_value("stats", "best_uri_sec", best_uri_sec)
 	cfg.set_value("stats", "best_practice_score", best_practice_score)
 	cfg.set_value("audio", "sfx_enabled", sfx_enabled)
@@ -133,6 +136,11 @@ func record_stage_win(stage_idx: int, reward_coins: int) -> void:
 
 func record_pangkah_ko() -> void:
 	pangkah_kos += 1
+	save_now()
+
+
+func record_parry() -> void:
+	parries_total += 1
 	save_now()
 
 

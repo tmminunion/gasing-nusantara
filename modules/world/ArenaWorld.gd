@@ -1,7 +1,7 @@
 class_name ArenaWorld
 extends Node3D
 
-# ArenaWorld.gd — Dunia 3D Gelanggang Nusantara (Sculta .glb) + Pencahayaan Daerah + Kamera Sinematik & Raycast.
+# modules/world/ArenaWorld.gd — Dunia 3D Gelanggang Nusantara (Sculta .glb) + Pencahayaan Daerah + Kamera Dinamis.
 
 enum CamMode {
 	LOBBY,
@@ -102,7 +102,6 @@ func _build_environment_props() -> void:
 	props_root.name = "Props"
 	add_child(props_root)
 
-	# Outer broad earth ground skirt so horizon looks seamless
 	var ground_skirt := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(90.0, 90.0)
@@ -114,7 +113,6 @@ func _build_environment_props() -> void:
 	ground_skirt.material_override = gm
 	props_root.add_child(ground_skirt)
 
-	# Main Sculta Clay Gelanggang Arena
 	arena_node = GasingCatalog.load_glb_scene(GasingCatalog.ARENA_GLB)
 	if arena_node != null:
 		props_root.add_child(arena_node)
@@ -128,14 +126,12 @@ func _build_environment_props() -> void:
 		fb.position = Vector3(0.0, -0.15, 0.0)
 		props_root.add_child(fb)
 
-	# Iconic Majapahit / Nusantara Candi Bentar split gate behind arena
 	var gate: Node3D = GasingCatalog.load_glb_scene(GasingCatalog.CANDI_GLB)
 	if gate != null:
 		gate.position = Vector3(0.0, -0.25, -10.8)
 		gate.scale = Vector3(1.45, 1.45, 1.45)
 		props_root.add_child(gate)
 
-	# 4 Javanese Pendopo Soko Guru teak pillars framing the courtyard
 	var pillar_coords: Array[Vector3] = [
 		Vector3(-9.2, -0.35, -7.8),
 		Vector3(9.2, -0.35, -7.8),
@@ -158,7 +154,6 @@ func apply_stage_theme(stage: Dictionary) -> void:
 		sun_light.light_color = stage.get("sun_color", Color(1.0, 0.92, 0.78))
 		sun_light.light_energy = float(stage.get("sun_energy", 1.35))
 
-	# Subtle tint on the clay arena floor matching regional soil
 	if arena_node != null:
 		var clay_col: Color = stage.get("clay_tint", Color(0.68, 0.50, 0.33))
 		for ch in arena_node.get_children():
@@ -191,7 +186,6 @@ func screen_to_arena_xz(screen_pos: Vector2) -> Dictionary:
 	var dir: Vector3 = camera.project_ray_normal(screen_pos)
 	if absf(dir.y) < 0.001:
 		return {"hit": false, "xz": Vector2.ZERO}
-	# Iterative ray intersection against concave cone surface y = bowl_y(r)
 	var target_y: float = 0.25
 	var p: Vector3 = Vector3.ZERO
 	for _it in range(4):
@@ -199,7 +193,7 @@ func screen_to_arena_xz(screen_pos: Vector2) -> Dictionary:
 		if t <= 0.0:
 			return {"hit": false, "xz": Vector2.ZERO}
 		p = origin + dir * t
-		target_y = GasingBody.bowl_y(Vector2(p.x, p.z).length())
+		target_y = ConeSurface.bowl_y(Vector2(p.x, p.z).length())
 	return {"hit": true, "xz": Vector2(p.x, p.z)}
 
 
@@ -217,7 +211,6 @@ func _process(delta: float) -> void:
 			_desired_pos = Vector3(0.0, 8.2, 9.6)
 			_desired_target = Vector3(0.0, 0.35, -0.35)
 		CamMode.ACTION:
-			# Dynamic zoom: closes in tightly when both tops clash / wobble near center, pulls back when bouncing to rim!
 			var fx: float = clampf(_action_focus.x * 0.36, -1.7, 1.7)
 			var fz: float = clampf(_action_focus.z * 0.36, -1.7, 1.7)
 			var zoom_t: float = clampf((_action_spread - 1.2) / 5.4, 0.0, 1.0)

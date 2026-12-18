@@ -1,0 +1,69 @@
+{
+  "pakus": [
+    {
+      "id": "besi_tumpul",
+      "name": "Paku Besi Tumpul",
+      "desc": "Stabil saat mendarat & jendela Tangkis Sempurna lebih ramah.",
+      "price": 0,
+      "friction_mult": 1.00,
+      "pangkah_mult": 1.04,
+      "stability_mult": 1.08,
+      "drift_damp": 1.06,
+      "parry_bonus": 0.05
+    },
+    {
+      "id": "baja_runcing",
+      "name": "Paku Baja Runcing",
+      "desc": "Gesekan tanah sangat minim — memperpanjang durasi putaran & isi Jurus lebih cepat.",
+      "price": 0,
+      "friction_mult": 0.82,
+      "pangkah_mult": 0.98,
+      "stability_mult": 0.98,
+      "drift_damp": 0.95,
+      "parry_bonus": 0.0
+    },
+    {
+      "id": "kuningan_tempa",
+      "name": "Paku Kuningan Tempa",
+      "desc": "Mencengkeram tanah liat untuk hantaman Serang eksplosif & pantulan dinding kokoh.",
+      "price": 0,
+      "friction_mult": 0.91,
+      "pangkah_mult": 1.14,
+      "stability_mult": 1.12,
+      "drift_damp": 1.14,
+      "parry_bonus": 0.03
+    }
+  ],
+  "talis": [
+    {
+      "id": "rami_klasik",
+      "name": "Tali Rami Klasik",
+      "desc": "Tali lilitan tradisional yang ramah dikendalikan dengan zona emas lebar.",
+      "price": 0,
+      "rpm_mult": 1.00,
+      "sweet_spot_width": 0.16,
+      "accuracy_mult": 1.00,
+      "jurus_rate_mult": 1.00
+    },
+    {
+      "id": "nilon_lentur",
+      "name": "Tali Nilon Anyam",
+      "desc": "Lecutan lebih cepat (+8% RPM puncak) dengan akurasi bidikan lebih rapat.",
+      "price": 0,
+      "rpm_mult": 1.08,
+      "sweet_spot_width": 0.145,
+      "accuracy_mult": 1.14,
+      "jurus_rate_mult": 1.10
+    },
+    {
+      "id": "rotan_halus",
+      "name": "Tali Kulit & Rotan Halus",
+      "desc": "Tali para jawara (+14% RPM puncak) dan pengisian Gauge Jurus +18% lebih cepat!",
+      "price": 0,
+      "rpm_mult": 1.14,
+      "sweet_spot_width": 0.13,
+      "accuracy_mult": 1.24,
+      "jurus_rate_mult": 1.18
+    }
+  ]
+}
