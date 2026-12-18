@@ -42,7 +42,17 @@ gasing-nusantara/
 │   └── match/                           # MatchController, LaunchPhaseHandler, DuelPhaseHandler,
 │                                        # PracticeModeHandler, MatchHudSync, & MatchSummaryBuilder
 ├── scenes/Main.tscn + scripts/Main.gd   # Router aplikasi tipis (~165 baris)
-└── tools/check_gd.py                    # Validator sintaks GDScript, duplikat class_name, batas <=450 baris, & JSON/.glb
+├── playstore/                           # Aset branding Play Store (diabaikan Godot via .gdignore & export exclude_filter)
+│   ├── .gdignore                        # Cegah Godot mengimpor aset marketing ke .godot/
+│   ├── build_playstore_assets.py        # Generator icon 512x512, feature graphic 1024x500, & 5 phone screenshots 1920x1080 (id/en)
+│   ├── icon_512.png                     # Ikon aplikasi full-bleed Surya Majapahit 512x512 RGB
+│   ├── id/ & en/                        # Paket grafis bilingual (feature_graphic.png + phone_1..5.png)
+├── .github/workflows/
+│   ├── build-android.yml                # Build debug APK + Telegram
+│   └── publish-playstore.yml            # CI/CD Signed AAB Multi-Track Google Play (internal/alpha/beta/production)
+└── tools/
+    ├── check_gd.py                      # Validator sintaks GDScript, duplikat class_name, batas <=450 baris, & JSON/.glb
+    └── playstore_publish.mjs            # Publisher Play API v3 zero-dependency (atomic multi-track, --max-code, auto draft fallback)
 ```
 
 ---
@@ -58,10 +68,16 @@ gasing-nusantara/
 
 ---
 
-## 4. Kontrak Antar-Komponen
+## 4. Kontrak Antar-Komponen & Pipeline Google Play Store
 - **Koordinat Arena:** `ConeSurface.bowl_y(r) = 0.085*r + 0.025*r^2` (pusat `r=0`, dinding bumper kayu `r=5.34`, tanpa Ring-Out).
-- **Ekspor Android (`export_presets.cfg`):** Wajib memuat `include_filter="assets/*, assets/models/*, data/*, *.json"` agar seluruh JSON data & GLB terbungkus di APK.
-- **Aturan Versi Patch & CI/CD:** Update patch memakai inkremen digit patch **`1`–`99`** (`1.3.1`–`1.3.99` / pola `X.Y.1`–`X.Y.99`) di `project.godot`, sementara `versionCode` tetap auto-increment (`100 + github.run_number`).
+- **Ekspor Android (`export_presets.cfg`):**
+  - `include_filter="assets/*, assets/models/*, data/*, *.json"` agar seluruh JSON data & GLB terbungkus di APK/AAB.
+  - `exclude_filter="assets/previews/*, tools/*, gdtoolkit/*, build/*, playstore/*, *.md, *.py, *.mjs"` agar aset marketing & skrip CI tidak memperbesar ukuran `.aab`.
+- **Pipeline Google Play Store (`id.nufat.gasingnusantara`):**
+  - **Web Resmi & Kebijakan:** `https://nufat.id/gangsing/`, `https://nufat.id/gangsing/privacy/`, & `https://nufat.id/gangsing/delete-data/` (dikelola di repo `tmminunion/profilnufat`).
+  - **CI/CD Multi-Track:** `.github/workflows/publish-playstore.yml` mendukung input `track` (mis. `internal`, `alpha`, `beta`, `production`, atau gabungan `alpha,beta,production`), `play_status` (`completed` default dengan `AUTO_DRAFT_FALLBACK=true` saat app masih draft di Play Console, atau `draft` eksplisit), serta `bump` (`patch`/`minor`/`major`/`none`).
+  - **Sinkronisasi Versi:** `versionCode` otomatis dihitung dari `max(lokal, Play Console --max-code) + 1`, sedangkan `version/name` mengikuti pola patch **`1`–`99`** (`1.0.1`–`1.0.99`) dan di-commit balik ke `main` secara conflict-free dengan `[skip ci]`.
+  - **Keystore & Secret:** Keystore rilis (`~/.gasingnusantara-keys/gasing-release.keystore` & GitHub Secret `ANDROID_KEYSTORE_BASE64`) dan `PLAY_STORE_SERVICE_ACCOUNT_JSON` tidak pernah di-commit ke repositori.
 - **Keamanan `Engine.time_scale` & Audio:** Selalu pulihkan `Engine.time_scale = 1.0` dan `SfxManager.stop_spin_hum()` di `_exit_tree()` dan saat ronde selesai.
 
 ---

@@ -1,9 +1,19 @@
 # TODO — Gasing Nusantara 3D
 
-**Status Versi:** `v1.3.3` ✅ (Build 108) — **Upgrade Environment 3D Gelanggang Nusantara (4 Prop Sculta Baru + Atmosfer 5 Daerah) & Rombak UI Lobi, Panduan Cara Main, Bengkel, HUD Duel, & Hasil agar Super Mudah Dipahami!**
-**Aturan Versi Patch Berikutnya:** Gunakan format patch **`1`–`99`** (`1.3.1`–`1.3.99` / pola `X.Y.1`–`X.Y.99`) untuk setiap update patch berikutnya (bukan loncat minor version).
+**Status Versi:** `v1.0.2` (Play Store Build Code `3` ✅, basis fitur gameplay `v1.3.3` modular + environment Nusantara) — **Web `nufat.id/gangsing/` Live, Branding Google Play Store Lengkap (`id` & `en-US`), & CI/CD Multi-Track `alpha,beta,production` Aktif!**
+**Package ID Android:** `id.nufat.gasingnusantara` | **Web Resmi:** `https://nufat.id/gangsing/`
+**Aturan Versi Patch Berikutnya:** Gunakan format patch **`1`–`99`** (`1.0.3`–`1.0.99` / pola `X.Y.1`–`X.Y.99`) di `project.godot` & `export_presets.cfg` (Play Store `versionCode` otomatis sinkron via `node tools/playstore_publish.mjs --max-code`).
 **Mesin Aset 3D:** **Sculta MCP** (19 aset `.glb` di `assets/models/`).
 **Roadmap Hybrid DLC:** Lihat rincian teknis, skema JSON, & checklist lengkap di [`DLC_TODO.md`](DLC_TODO.md).
+
+## Fase 1.8 — Google Play Store Branding, Web `nufat.id/gangsing/` & CI/CD Multi-Track (`v1.0.2` ✅ Code 3)
+- [x] Bangun & deploy halaman resmi bilingual **`nufat.id/gangsing/`** di repo `profilnufat` (`gangsing/index.html`, `gangsing/privacy/index.html`, `gangsing/delete-data/index.html`, `logo.png` `512×512`, `showcase.png` `960×640`, & `sitemap.xml` — terverifikasi HTTP 200 di Netlify)
+- [x] Perbaiki background kotak putih pada **`assets/icon_512.png`** (`512×512` RGB medali emas Surya Majapahit) & **`assets/boot_splash.png`** (`1280×720` RGB)
+- [x] Buat generator aset grafis **`playstore/build_playstore_assets.py`** + **`playstore/.gdignore`** (13 aset terverifikasi visual: `icon_512.png`, `feature_graphic.png` `1024×500`, & 5 `phone_1..5.png` `1920×1080` Landscape untuk `id` dan `en`)
+- [x] Unggah & commit **App Details** (`contactWebsite: https://nufat.id/gangsing`), Store Listing (`id`, `en-US`, plus `ms` & `ja-JP`), ikon, feature graphic, & 5 screenshot ke Google Play Console (`id.nufat.gasingnusantara`)
+- [x] Upgrade CI/CD multi-track **`.github/workflows/publish-playstore.yml`** + zero-dependency **`tools/playstore_publish.mjs`** (1 atomic Edit untuk `alpha,beta,production`, sinkron `--max-code`, auto fallback `completed` → `draft` untuk app draft baru, exclude `playstore/*, *.mjs` di `export_presets.cfg`, & conflict-free version bump ke `main`)
+- [x] Jalankan workflow multi-track GitHub Actions (`50366712154`) & verifikasi live di Google Play Console: `v1.0.2 (code 3)` terpasang di **`alpha`**, **`beta`**, & **`production`** (status `draft` otomatis karena aplikasi masih menunggu penyelesaian checklist perdana di Play Console; `internal` `1.0.1` code `2` `completed`)
+- [ ] **[Tindakan di Play Console Web UI]** Selesaikan checklist perdana (App Content / Content Rating / Target Audience / Data Safety / Negara distribusi) untuk `id.nufat.gasingnusantara`, lalu kirim rilis perdana agar status aplikasi keluar dari mode *draft app* (setelah itu workflow otomatis memakai `status=completed`)
 
 ## Fase 1.7.3 — Environment Gelanggang Asri & UI Super Intuitif (`v1.3.3` ✅ Build 108)
 - [x] Pahat **4 Prop Environment Nusantara Baru** via **Sculta MCP** (`WT=ok NM=0`): `prop_lentera_pendopo.glb`, `prop_payung_tedung.glb`, `prop_bangku_tali.glb`, & `prop_rumpun_bambu.glb`
