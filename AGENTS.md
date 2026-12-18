@@ -1,27 +1,29 @@
 # AGENTS.md — Panduan Kontributor & AI Agent (Gasing Nusantara)
 
 - **Engine:** Godot 4.5 (`GL Compatibility`), resolusi desain `1280×720` (Landscape 16:9+, `stretch/aspect="expand"`, `orientation=4`).
-- **Arsitektur Modular Kolaboratif (`v1.3.0`):**
-  - `data/*.json`: Katalog gasing (`gasings.json`), paku/tali (`parts.json`), map (`stages.json`), & parameter combat (`combat_balance.json`). **Edit data & balancing di sini tanpa menyentuh GDScript!**
-  - `modules/catalog/`: `GasingCatalog.gd` (Autoload)
-  - `modules/persistence/`: `SaveData.gd` (Autoload)
-  - `modules/audio/`: `SfxManager.gd`, `BgmManager.gd` (Autoload)
-  - `modules/physics/`: `ConeSurface.gd`, `GasingBody.gd`, `TargetBambu.gd`
-  - `modules/combat/`: `CombatConfig.gd`, `SkillSystem.gd`, `ClashResolver.gd`, `AiBrain.gd`
+- **Arsitektur Modular Penuh (`v1.3.2` — semua file ≤ 450 baris!):**
+  - `data/*.json`: `gasings.json`, `parts.json`, `stages.json`, `combat_balance.json`, `physics_config.json`. **Edit data, fisika, & balancing di sini tanpa menyentuh GDScript!**
+  - `modules/core/`: `GameEvents.gd` *(Autoload Global Event Bus)*
+  - `modules/catalog/`: `GasingCatalog.gd` *(Autoload JSON + Sculta `.glb` cache)*
+  - `modules/persistence/`: `SaveData.gd` *(Autoload)*
+  - `modules/audio/`: `SfxManager.gd`, `BgmManager.gd` *(Autoload)*
+  - `modules/physics/`: `ConeSurface.gd`, `PhysicsConfig.gd`, `GasingBody.gd` *(fisika murni)*, `GasingVisuals.gd` *(3D mesh/aura/perisai/telegraph)*, `TargetBambu.gd`
+  - `modules/combat/`: `CombatConfig.gd`, `SkillSystem.gd` *(6 `jurus_style` pluggable)*, `ClashResolver.gd`, `AiBrain.gd`
   - `modules/world/`: `ArenaWorld.gd`, `ArenaVfx.gd`
-  - `modules/ui/`: `UiTheme.gd`, `GasingHudControls.gd`, `MatchHudOverlay.gd`, `BengkelOverlay.gd`
-  - `modules/match/`: `MatchController.gd`
-  - `scripts/Main.gd`: Entrypoint Lobi 3D
+  - `modules/ui/`: `UiTheme.gd`, `LobbyOverlay.gd`, `ResultModal.gd`, `BengkelOverlay.gd`, `MatchHudOverlay.gd`, `GasingHudControls.gd` *(input multi-touch)*, `GlassHudRenderer.gd` *(renderer 2D murni)*
+  - `modules/match/`: `MatchController.gd` *(orkestrator tipis)*, `LaunchPhaseHandler.gd`, `DuelPhaseHandler.gd`, `PracticeModeHandler.gd`, `MatchHudSync.gd`, `MatchSummaryBuilder.gd`
+  - `scripts/Main.gd`: Router aplikasi tipis (~145 baris)
   - Baca juga `CONTRIBUTING.md` sebelum mengerjakan fitur secara paralel agar nol *merge conflict*!
 - **Wajib Pemodelan 3D dengan Sculta MCP (`sculta` server):**
   - Semua model `.glb` di `assets/models/` dibuat secara parametrik memakai **Sculta MCP** (`tx(reset)` → `eval(strict=true, scene=true)` → inspeksi preview `.png` → daftarkan ke `data/gasings.json`).
   - Koordinat **Z-up** di Sculta otomatis menjadi **Y-up** di `.glb` Godot. Ujung bawah `paku` wajib di `z = 0.0`, wajib ada ornamen radial agar RPM terlihat jelas.
-- **Aturan GDScript Godot 4.5:**
+- **Aturan GDScript Godot 4.5 & Modularitas:**
   - Gunakan `const NAMA: Array = [...]` (jangan `const NAMA: Array[Dictionary] = [...]`).
+  - Jaga ukuran setiap modul `<= 450 baris`; pecah tanggung jawab bila mulai membesar.
   - Selalu reset `Engine.time_scale = 1.0` dan `SfxManager.stop_spin_hum()` saat keluar dari `MatchController`.
-  - Validasi semua file `.gd` + `data/*.json` + `.glb` dengan `python3 tools/check_gd.py` sebelum commit/push!
+  - Validasi semua file `.gd`, duplikasi `class_name`, ukuran modul, + `data/*.json` + `.glb` dengan `python3 tools/check_gd.py` sebelum commit/push!
 - **CI/CD, Build & Aturan Versi Patch:**
-  - **Aturan Versi Patch (Wajib):** Untuk setiap update patch/fitur bertahap, gunakan inkremen **digit patch `1`–`99`** (pola `1.0.1`–`1.0.99` atau `X.Y.1`–`X.Y.99`, jangan loncat minor version tiap update kecil). `versionCode` Android tetap auto-increment (`100 + github.run_number`) sehingga APK selalu bisa langsung timpa/update.
+  - **Aturan Versi Patch (Wajib):** Untuk setiap update patch/fitur bertahap, gunakan inkremen **digit patch `1`–`99`** (`1.3.1`–`1.3.99` / pola `X.Y.1`–`X.Y.99`, jangan loncat minor version tiap update kecil). `versionCode` Android tetap auto-increment (`100 + github.run_number`) sehingga APK selalu bisa langsung timpa/update.
   - Push ke branch `main` di `tmminunion/gasing-nusantara` otomatis memicu `.github/workflows/build-apk.yml` (export APK `arm64-v8a` + GitHub Release + kirim Telegram).
   - Untuk commit khusus dokumentasi (`.md`), sertakan `[skip ci]` pada pesan commit.
 - **Dokumentasi:** Perbarui `PLAN.md` dan `TODO.md` setiap kali menambah fitur, model Sculta baru, atau mengubah modul.

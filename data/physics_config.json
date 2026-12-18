@@ -1,0 +1,23 @@
+{
+  "rpm_base_loss": 24.0,
+  "rpm_linear_loss": 0.0082,
+  "wobble_tilt_start": 0.20,
+  "wobble_loss_scale": 440.0,
+  "scrape_tilt_start": 0.44,
+  "scrape_loss_scale": 320.0,
+  "self_right_rpm": 950.0,
+  "self_right_rate": 1.45,
+  "guard_right_rate": 3.4,
+  "destabilize_rate": 0.56,
+  "cone_gravity": 19.2,
+  "radial_drag": 0.34,
+  "tangential_drag": 0.56,
+  "center_drag": 0.42,
+  "max_planar_speed": 14.5,
+  "lean_steer_power": 2.55,
+  "wall_restitution": 1.74,
+  "wall_spin_kick": 1.55,
+  "hop_gravity": 18.5,
+  "stop_rpm_threshold": 65.0,
+  "stop_tilt_threshold": 0.98
+}

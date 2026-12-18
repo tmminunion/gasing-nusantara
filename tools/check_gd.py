@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Validator proyek modular Gasing Nusantara:
+"""Validator Arsitektur Modular Gasing Nusantara:
 1. Cek sintaks penuh seluruh skrip GDScript di `scripts/` dan `modules/`.
-2. Cek validitas JSON di `data/*.json` serta keberadaan file `.glb` yang direferensikan.
+2. Deteksi duplikasi `class_name` lintas seluruh modul.
+3. Audit ukuran modul (anggaran <= 450 baris per modul agar tetap bersih & mudah dikerjakan tim).
+4. Validasi seluruh file `data/*.json` serta keberadaan file `.glb` yang direferensikan.
 """
 import glob
 import json
 import os
+import re
 import sys
 
 try:
@@ -13,6 +16,8 @@ try:
 except Exception as e:
     print("gdtoolkit belum terpasang:", e)
     sys.exit(2)
+
+MAX_MODULE_LINES = 450
 
 
 def validate_json_data() -> int:
@@ -46,16 +51,44 @@ def main() -> int:
             glob.glob("scripts/**/*.gd", recursive=True)
             + glob.glob("modules/**/*.gd", recursive=True)
         )
+
     bad = 0
+    class_map = {}
+    oversized = []
+
     for f in files:
+        with open(f, encoding="utf-8") as fh:
+            src = fh.read()
+        line_count = src.count("\n") + (0 if src.endswith("\n") or not src else 1)
+        if line_count > MAX_MODULE_LINES:
+            oversized.append((f, line_count))
+
+        m = re.search(r"(?m)^class_name\s+([A-Za-z_][A-Za-z0-9_]*)", src)
+        if m:
+            cname = m.group(1)
+            if cname in class_map:
+                print(f"GAGAL DUPLIKAT class_name {cname}: {class_map[cname]} & {f}")
+                bad += 1
+            else:
+                class_map[cname] = f
+
         try:
-            with open(f, encoding="utf-8") as fh:
-                parser.parse(fh.read(), gather_metadata=False)
+            parser.parse(src, gather_metadata=False)
         except Exception as e:
             bad += 1
             msg = str(e).strip().splitlines()
             print("GAGAL", f, "|", " ".join(msg[:3])[:220])
-    print(f"{len(files) - bad}/{len(files)} file GDScript lolos parse" + ("" if not bad else f", {bad} GAGAL"))
+
+    print(
+        f"{len(files) - bad}/{len(files)} file GDScript lolos parse"
+        + f" ({len(class_map)} class_name unik)"
+        + ("" if not bad else f", {bad} GAGAL")
+    )
+    if oversized:
+        for path, cnt in oversized:
+            print(f"PERINGATAN MODUL BESAR (> {MAX_MODULE_LINES} baris): {path} ({cnt} baris)")
+    else:
+        print(f"Semua modul ringkas (<= {MAX_MODULE_LINES} baris per file) ✓")
 
     json_bad = 0 if len(sys.argv) > 1 else validate_json_data()
     return 1 if (bad or json_bad) else 0
