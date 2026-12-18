@@ -44,6 +44,7 @@ Preview 4-view hasil render studio Sculta disimpan di `assets/previews/*.png`.
 - `scripts/arena/TargetBambu.gd`: Fisika jatuh target bambu untuk mode **Latihan Pangkah**.
 - `scripts/arena/MatchController.gd`: Controller 3 mode permainan (**Pangkah Tradisional Bo3**, **Adu Uri**, **Latihan Pangkah**), HUD RPM duel, kontrol 2 tangan Landscape, micro slow-mo `0.24x` saat **PANGKAH TELAK**, & tombol `⏩ 2×` saat Adu Uri tenang.
 - `scripts/ui/UiTheme.gd` & `scripts/ui/BengkelOverlay.gd`: Tema kayu jati-kuningan & Bengkel Gasing 3D real-time.
+- `export_presets.cfg`, `tools/check_gd.py`, & `.github/workflows/build-apk.yml`: Pipeline CI/CD otomatis di `https://github.com/tmminunion/gasing-nusantara` (cek `gdtoolkit`, export Android APK `arm64-v8a` dengan persistent keystore `~/.gasingnusantara-keys/debug.keystore`, publish GitHub Release, & kirim notifikasi Direct APK ke Telegram).
 
 ---
 
