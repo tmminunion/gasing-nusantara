@@ -1,0 +1,181 @@
+name: Build Gasing Nusantara Play Store AAB (Release)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: build-gasing-aab-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  GODOT_VERSION: 4.5.2-stable
+  GODOT_TEMPLATE_DIR: 4.5.2.stable
+
+jobs:
+  build-aab:
+    name: Export Signed Android AAB (Play Store)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Cek Sintaks GDScript
+        run: |
+          python3 -m pip install --quiet "gdtoolkit==4.*"
+          python3 tools/check_gd.py
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cache Godot Engine & Android Export Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-android-templates-v1
+
+      - name: Cache Gradle Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-gasing-${{ env.GODOT_VERSION }}-${{ hashFiles('export_presets.cfg') }}
+          restore-keys: |
+            gradle-gasing-${{ env.GODOT_VERSION }}-
+
+      - name: Download Godot 4.5.2 & Android Export Templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-bin ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          curl -fSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64
+
+          curl -fSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_export_templates.tpz"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl_extract
+          mv /tmp/tpl_extract/templates/* ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}/
+          rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/tpl_extract
+
+      - name: Configure Android SDK, Release Keystore & Gradle Build
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Secret ANDROID_KEYSTORE_BASE64 / PASSWORD / ALIAS wajib diisi!"
+            exit 1
+          fi
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          mkdir -p ~/.android ~/.config/godot build android/build
+          yes | "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "${HOME}/.android/release.keystore"
+          keytool -list -keystore "${HOME}/.android/release.keystore" -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" | head -n 5
+
+          unzip -qo ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}/android_source.zip -d android/build
+          printf '%s' "${{ env.GODOT_TEMPLATE_DIR }}" > android/.build_version
+          touch android/build/.gdignore
+          chmod +x android/build/gradlew 2>/dev/null || true
+
+          cat <<EOF > ~/.config/godot/editor_settings-4.5.tres
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/android_sdk_path = "${SDK_DIR}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          cp ~/.config/godot/editor_settings-4.5.tres ~/.config/godot/editor_settings-4.tres
+
+          python3 - << 'PYEOF'
+          import os
+          p = "export_presets.cfg"
+          s = open(p, encoding="utf-8").read()
+          s = s.replace('keystore/release=""', f'keystore/release="{os.environ["HOME"]}/.android/release.keystore"')
+          s = s.replace('keystore/release_user=""', f'keystore/release_user="{os.environ["KEY_ALIAS"]}"')
+          s = s.replace('keystore/release_password=""', f'keystore/release_password="{os.environ["KEYSTORE_PASS"]}"')
+          open(p, "w", encoding="utf-8").write(s)
+          PYEOF
+
+      - name: Import & Export Signed Android AAB
+        id: export
+        run: |
+          GODOT="/tmp/godot-bin/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64"
+          VER_NAME=$(sed -n 's/^config\/version="\([0-9.]*\)"/\1/p' project.godot | head -1)
+          VER_NAME="${VER_NAME:-1.0.0}"
+          BUILD_CODE=$(sed -n 's/^config\/build_code=\([0-9]*\)/\1/p' project.godot | head -1)
+          BUILD_CODE="${BUILD_CODE:-1}"
+          sed -i "s/^version\/code=.*/version\/code=${BUILD_CODE}/" export_presets.cfg
+          sed -i "s/^version\/name=.*/version\/name=\"${VER_NAME}\"/" export_presets.cfg
+          OUT_AAB="build/GasingNusantara-v${VER_NAME}-code${BUILD_CODE}-release.aab"
+          "$GODOT" --headless --path . --import || true
+          set -o pipefail
+          "$GODOT" --headless --verbose --path . --export-release "Android AAB" "$OUT_AAB" 2>&1 | tee /tmp/export-aab.log
+          ls -lh "$OUT_AAB"
+          echo "aab_path=${OUT_AAB}" >> "$GITHUB_OUTPUT"
+          echo "aab_name=GasingNusantara-v${VER_NAME}-code${BUILD_CODE}-release.aab" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VER_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_code=${BUILD_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GasingNusantara-v${{ steps.export.outputs.version_name }}-code${{ steps.export.outputs.build_code }}-aab
+          path: ${{ steps.export.outputs.aab_path }}
+          retention-days: 30
+
+      - name: Attach Signed AAB to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.export.outputs.version_name }}
+          name: Gasing Nusantara v${{ steps.export.outputs.version_name }} (build ${{ steps.export.outputs.build_code }})
+          files: ${{ steps.export.outputs.aab_path }}
+
+      - name: Send AAB Notification to Telegram
+        if: always()
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          JOB_STATUS: ${{ job.status }}
+          AAB_PATH: "${{ steps.export.outputs.aab_path }}"
+          AAB_NAME: "${{ steps.export.outputs.aab_name }}"
+          RELEASE_TAG: "v${{ steps.export.outputs.version_name }}"
+          BUILD_CODE: "${{ steps.export.outputs.build_code }}"
+          RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then exit 0; fi
+          if [ "$JOB_STATUS" = "cancelled" ]; then exit 0; fi
+          RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/${RELEASE_TAG}"
+          AAB_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/${AAB_NAME}"
+          if [ "$JOB_STATUS" = "success" ] && [ -f "$AAB_PATH" ]; then
+            AAB_MB=$(awk "BEGIN {printf \"%.2f\", $(wc -c < "$AAB_PATH")/1048576}")
+            MSG=$(printf "🚀 Gasing Nusantara Play Store AAB %s (code %s) siap!\n📦 AAB: %s (%s MB)\n⬇️ Direct AAB: %s\n📥 Release: %s" "$RELEASE_TAG" "$BUILD_CODE" "$AAB_NAME" "$AAB_MB" "$AAB_URL" "$RELEASE_URL")
+          else
+            MSG=$(printf "❌ Build AAB Gasing Nusantara %s GAGAL (status: %s).\n🔎 Log: %s" "$RELEASE_TAG" "$JOB_STATUS" "$RUN_URL")
+          fi
+          curl -4 -sS --retry 3 --retry-delay 2 --max-time 20 -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT_ID}" \
+            --data-urlencode "text=${MSG}" \
+            --data-urlencode "disable_web_page_preview=true" > /dev/null

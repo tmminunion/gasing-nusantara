@@ -92,7 +92,8 @@ jobs:
           GODOT="/tmp/godot-bin/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64"
           VER_NAME=$(sed -n 's/^config\/version="\([0-9.]*\)"/\1/p' project.godot | head -1)
           VER_NAME="${VER_NAME:-1.0.0}"
-          BUILD_CODE=$((100 + ${{ github.run_number }}))
+          BUILD_CODE=$(sed -n 's/^config\/build_code=\([0-9]*\)/\1/p' project.godot | head -1)
+          BUILD_CODE="${BUILD_CODE:-1}"
           sed -i "s/^version\/code=.*/version\/code=${BUILD_CODE}/" export_presets.cfg
           sed -i "s/^version\/name=.*/version\/name=\"${VER_NAME}\"/" export_presets.cfg
           grep -E "^version/" export_presets.cfg

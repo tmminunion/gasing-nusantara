@@ -1,0 +1,314 @@
+name: Publish Gasing Nusantara to Google Play (Internal / Alpha / Beta / Production)
+
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'Target track Google Play Store'
+        required: true
+        default: 'internal'
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+      play_status:
+        description: 'Status rilis (pilih draft jika aplikasi di Play Console masih Draft)'
+        required: true
+        default: 'draft'
+        type: choice
+        options:
+          - completed
+          - draft
+          - inProgress
+      bump:
+        description: 'Kenaikan versi (pilih none untuk pakai versi saat ini, mis. 1.0.0 V1)'
+        required: true
+        default: 'none'
+        type: choice
+        options:
+          - none
+          - patch
+          - minor
+          - major
+      release_notes:
+        description: 'Catatan rilis Bahasa Indonesia (opsional)'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: publish-gasing-playstore
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  GODOT_VERSION: 4.5.2-stable
+  GODOT_TEMPLATE_DIR: 4.5.2.stable
+
+jobs:
+  publish-playstore:
+    name: Build Signed AAB & Publish (${{ inputs.track }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Cek Sintaks GDScript
+        run: |
+          python3 -m pip install --quiet "gdtoolkit==4.*"
+          python3 tools/check_gd.py
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Hitung Versi & Build Code
+        id: meta
+        env:
+          BUMP_KIND: ${{ inputs.bump }}
+        run: |
+          python3 - << 'PYEOF'
+          import os, re, subprocess
+          from pathlib import Path
+
+          pg = Path("project.godot").read_text(encoding="utf-8")
+          m_ver = re.search(r'^config/version="(\d+)\.(\d+)\.(\d+)"', pg, re.M)
+          m_code = re.search(r'^config/build_code=(\d+)', pg, re.M)
+          maj, min_, pat = (int(m_ver.group(1)), int(m_ver.group(2)), int(m_ver.group(3))) if m_ver else (1, 0, 0)
+          cur_code = int(m_code.group(1)) if m_code else 1
+
+          bump = os.environ.get("BUMP_KIND", "none").strip()
+          if bump == "none":
+              next_code = cur_code
+              next_ver = f"{maj}.{min_}.{pat}"
+          else:
+              tags = subprocess.check_output(["git", "tag", "-l", "play-v*"], text=True).splitlines()
+              max_tag_code = 0
+              for t in tags:
+                  mt = re.match(r'^play-v\d+\.\d+\.\d+\+(\d+)$', t.strip())
+                  if mt:
+                      max_tag_code = max(max_tag_code, int(mt.group(1)))
+              next_code = max(cur_code, max_tag_code) + 1
+              if bump == "major":
+                  maj, min_, pat = maj + 1, 0, 0
+              elif bump == "minor":
+                  min_, pat = min_ + 1, 0
+              else:
+                  pat += 1
+              next_ver = f"{maj}.{min_}.{pat}"
+
+          tag = f"play-v{next_ver}+{next_code}"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version_name={next_ver}\n")
+              out.write(f"version_code={next_code}\n")
+              out.write(f"release_tag={tag}\n")
+          print(f"Resolved version: v{next_ver} (code {next_code}, tag {tag})")
+          PYEOF
+
+      - name: Cache Godot Engine & Android Export Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-android-templates-v1
+
+      - name: Cache Gradle Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-gasing-${{ env.GODOT_VERSION }}-${{ hashFiles('export_presets.cfg') }}
+          restore-keys: |
+            gradle-gasing-${{ env.GODOT_VERSION }}-
+
+      - name: Download Godot 4.5.2 & Android Export Templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-bin ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          curl -fSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64
+
+          curl -fSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_export_templates.tpz"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl_extract
+          mv /tmp/tpl_extract/templates/* ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}/
+          rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/tpl_extract
+
+      - name: Configure Android SDK, Release Keystore & Gradle Build
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Secret ANDROID_KEYSTORE_BASE64 / PASSWORD / ALIAS wajib diisi!"
+            exit 1
+          fi
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          mkdir -p ~/.android ~/.config/godot build android/build
+          yes | "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "${HOME}/.android/release.keystore"
+          keytool -list -keystore "${HOME}/.android/release.keystore" -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" | head -n 5
+
+          unzip -qo ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}/android_source.zip -d android/build
+          printf '%s' "${{ env.GODOT_TEMPLATE_DIR }}" > android/.build_version
+          touch android/build/.gdignore
+          chmod +x android/build/gradlew 2>/dev/null || true
+
+          cat <<EOF > ~/.config/godot/editor_settings-4.5.tres
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/android_sdk_path = "${SDK_DIR}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          cp ~/.config/godot/editor_settings-4.5.tres ~/.config/godot/editor_settings-4.tres
+
+          sed -i "s|^version/code=.*|version/code=${{ steps.meta.outputs.version_code }}|" export_presets.cfg
+          sed -i "s|^version/name=.*|version/name=\"${{ steps.meta.outputs.version_name }}\"|" export_presets.cfg
+          sed -i "s|^config/version=.*|config/version=\"${{ steps.meta.outputs.version_name }}\"|" project.godot
+          sed -i "s|^config/build_code=.*|config/build_code=${{ steps.meta.outputs.version_code }}|" project.godot
+
+          python3 - << 'PYEOF'
+          import os
+          p = "export_presets.cfg"
+          s = open(p, encoding="utf-8").read()
+          s = s.replace('keystore/release=""', f'keystore/release="{os.environ["HOME"]}/.android/release.keystore"')
+          s = s.replace('keystore/release_user=""', f'keystore/release_user="{os.environ["KEY_ALIAS"]}"')
+          s = s.replace('keystore/release_password=""', f'keystore/release_password="{os.environ["KEYSTORE_PASS"]}"')
+          open(p, "w", encoding="utf-8").write(s)
+          PYEOF
+
+      - name: Import & Export Signed Android AAB
+        id: export
+        run: |
+          GODOT="/tmp/godot-bin/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64"
+          AAB_NAME="GasingNusantara-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-release.aab"
+          OUT_AAB="build/${AAB_NAME}"
+          "$GODOT" --headless --path . --import || true
+          set -o pipefail
+          "$GODOT" --headless --verbose --path . --export-release "Android AAB" "$OUT_AAB" 2>&1 | tee /tmp/export-aab.log
+          ls -lh "$OUT_AAB"
+          echo "aab_path=${OUT_AAB}" >> "$GITHUB_OUTPUT"
+          echo "aab_name=${AAB_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Validate Play Store Credentials & Release Notes
+        id: play_prep
+        env:
+          SA_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          RAW_NOTES: ${{ inputs.release_notes }}
+        run: |
+          if [ -z "$SA_JSON" ]; then
+            echo "::error::Secret PLAY_STORE_SERVICE_ACCOUNT_JSON belum diset di repo tmminunion/gasing-nusantara!"
+            exit 1
+          fi
+          if [ -n "$RAW_NOTES" ]; then
+            mkdir -p /tmp/play-whatsnew
+            printf '%s\n' "$RAW_NOTES" > /tmp/play-whatsnew/whatsnew-id
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish AAB to Google Play (${{ inputs.track }} - with Release Notes)
+        if: steps.play_prep.outputs.has_notes == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          packageName: id.nufat.gasingnusantara
+          releaseFiles: ${{ steps.export.outputs.aab_path }}
+          tracks: ${{ inputs.track }}
+          status: ${{ inputs.play_status }}
+          whatsNewDirectory: /tmp/play-whatsnew
+
+      - name: Publish AAB to Google Play (${{ inputs.track }})
+        if: steps.play_prep.outputs.has_notes == 'false'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          packageName: id.nufat.gasingnusantara
+          releaseFiles: ${{ steps.export.outputs.aab_path }}
+          tracks: ${{ inputs.track }}
+          status: ${{ inputs.play_status }}
+
+      - name: Commit Bumped Version to main (jika bump != none)
+        if: inputs.bump != 'none'
+        run: |
+          git checkout -- export_presets.cfg project.godot
+          sed -i "s|^version/code=.*|version/code=${{ steps.meta.outputs.version_code }}|" export_presets.cfg
+          sed -i "s|^version/name=.*|version/name=\"${{ steps.meta.outputs.version_name }}\"|" export_presets.cfg
+          sed -i "s|^config/version=.*|config/version=\"${{ steps.meta.outputs.version_name }}\"|" project.godot
+          sed -i "s|^config/build_code=.*|config/build_code=${{ steps.meta.outputs.version_code }}|" project.godot
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add project.godot export_presets.cfg
+          git commit -m "chore(release): bump Gasing Nusantara to v${{ steps.meta.outputs.version_name }} (code ${{ steps.meta.outputs.version_code }}) [skip ci]"
+          git pull --rebase origin main && git push origin HEAD:main
+
+      - name: Upload AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GasingNusantara-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-${{ inputs.track }}-aab
+          path: ${{ steps.export.outputs.aab_path }}
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          name: Gasing Nusantara v${{ steps.meta.outputs.version_name }} (Code ${{ steps.meta.outputs.version_code }} · ${{ inputs.track }})
+          prerelease: ${{ inputs.track != 'production' }}
+          body: |
+            Rilis **Gasing Nusantara** (`id.nufat.gasingnusantara`) ke Google Play Store.
+            - Versi: `v${{ steps.meta.outputs.version_name }}` (`versionCode` `${{ steps.meta.outputs.version_code }}`)
+            - Track: `${{ inputs.track }}` (`${{ inputs.play_status }}`)
+          files: ${{ steps.export.outputs.aab_path }}
+
+      - name: Send Publish Notification to Telegram
+        if: always()
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          JOB_STATUS: ${{ job.status }}
+          TRACK: "${{ inputs.track }}"
+          PLAY_STATUS: "${{ inputs.play_status }}"
+          VER_NAME: "${{ steps.meta.outputs.version_name }}"
+          VER_CODE: "${{ steps.meta.outputs.version_code }}"
+          RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then exit 0; fi
+          if [ "$JOB_STATUS" = "cancelled" ]; then exit 0; fi
+          if [ "$JOB_STATUS" = "success" ]; then
+            MSG=$(printf "🚀 Gasing Nusantara v%s (code %s) berhasil dikirim ke Google Play Store!\n🎯 Track: %s (%s)\n🔗 Run: %s" "$VER_NAME" "$VER_CODE" "$TRACK" "$PLAY_STATUS" "$RUN_URL")
+          else
+            MSG=$(printf "❌ Publish Gasing Nusantara v%s (code %s) ke track %s GAGAL (status: %s).\n🔎 Log: %s" "$VER_NAME" "$VER_CODE" "$TRACK" "$JOB_STATUS" "$RUN_URL")
+          fi
+          curl -4 -sS --retry 3 --retry-delay 2 --max-time 20 -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT_ID}" \
+            --data-urlencode "text=${MSG}" \
+            --data-urlencode "disable_web_page_preview=true" > /dev/null
