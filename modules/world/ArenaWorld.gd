@@ -1,7 +1,8 @@
 class_name ArenaWorld
 extends Node3D
 
-# modules/world/ArenaWorld.gd — Dunia 3D Gelanggang Nusantara (Sculta .glb) + Pencahayaan Daerah + Kamera Dinamis.
+# modules/world/ArenaWorld.gd — Dunia 3D Gelanggang Nusantara (Sculta .glb) + Pencahayaan & Fog Daerah + Kamera Dinamis.
+# Dekorasi 360 derajat (pelataran, lentera, payung tedung, bangku, bambu, kunang-kunang) didelegasikan ke `ArenaDecorBuilder`.
 
 enum CamMode {
 	LOBBY,
@@ -19,6 +20,7 @@ var camera: Camera3D
 
 var arena_node: Node3D
 var props_root: Node3D
+var decor: ArenaDecorBuilder
 var actors_root: Node3D
 var vfx: ArenaVfx
 
@@ -54,34 +56,40 @@ func _setup_lighting_and_sky() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.28, 0.52, 0.76)
-	sky_mat.sky_horizon_color = Color(0.92, 0.78, 0.54)
+	sky_mat.sky_top_color = Color(0.24, 0.54, 0.82)
+	sky_mat.sky_horizon_color = Color(0.95, 0.84, 0.62)
 	sky_mat.ground_bottom_color = Color(0.18, 0.14, 0.10)
-	sky_mat.ground_horizon_color = Color(0.46, 0.36, 0.24)
+	sky_mat.ground_horizon_color = Color(0.56, 0.48, 0.34)
+	sky_mat.sky_curve = 0.16
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.62
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.15
+	env.glow_intensity = 0.42
+	env.glow_bloom = 0.18
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = Color(0.88, 0.82, 0.68)
+	env.fog_density = 0.011
+	env.fog_sky_affect = 0.35
 	world_env.environment = env
 	add_child(world_env)
 
 	sun_light = DirectionalLight3D.new()
-	sun_light.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
-	sun_light.light_color = Color(1.0, 0.92, 0.78)
-	sun_light.light_energy = 1.38
+	sun_light.rotation_degrees = Vector3(-46.0, 34.0, 0.0)
+	sun_light.light_color = Color(1.0, 0.94, 0.80)
+	sun_light.light_energy = 1.42
 	sun_light.shadow_enabled = true
 	sun_light.shadow_bias = 0.04
 	add_child(sun_light)
 
 	fill_light = DirectionalLight3D.new()
 	fill_light.rotation_degrees = Vector3(-28.0, -142.0, 0.0)
-	fill_light.light_color = Color(0.66, 0.78, 0.96)
-	fill_light.light_energy = 0.42
+	fill_light.light_color = Color(0.68, 0.80, 0.98)
+	fill_light.light_energy = 0.48
 	fill_light.shadow_enabled = false
 	add_child(fill_light)
 
@@ -90,7 +98,7 @@ func _setup_camera() -> void:
 	camera = Camera3D.new()
 	camera.fov = 44.0
 	camera.near = 0.1
-	camera.far = 120.0
+	camera.far = 140.0
 	camera.position = _cam_pos
 	add_child(camera)
 	camera.current = true
@@ -102,16 +110,10 @@ func _build_environment_props() -> void:
 	props_root.name = "Props"
 	add_child(props_root)
 
-	var ground_skirt := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(90.0, 90.0)
-	ground_skirt.mesh = pm
-	ground_skirt.position = Vector3(0.0, -0.44, 0.0)
-	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color(0.24, 0.32, 0.18)
-	gm.roughness = 0.96
-	ground_skirt.material_override = gm
-	props_root.add_child(ground_skirt)
+	decor = ArenaDecorBuilder.new()
+	decor.name = "ArenaDecor"
+	props_root.add_child(decor)
+	decor.build_all()
 
 	arena_node = GasingCatalog.load_glb_scene(GasingCatalog.ARENA_GLB)
 	if arena_node != null:
@@ -126,36 +128,29 @@ func _build_environment_props() -> void:
 		fb.position = Vector3(0.0, -0.15, 0.0)
 		props_root.add_child(fb)
 
-	var gate: Node3D = GasingCatalog.load_glb_scene(GasingCatalog.CANDI_GLB)
-	if gate != null:
-		gate.position = Vector3(0.0, -0.25, -10.8)
-		gate.scale = Vector3(1.45, 1.45, 1.45)
-		props_root.add_child(gate)
-
-	var pillar_coords: Array[Vector3] = [
-		Vector3(-9.2, -0.35, -7.8),
-		Vector3(9.2, -0.35, -7.8),
-		Vector3(-10.6, -0.35, 1.8),
-		Vector3(10.6, -0.35, 1.8)
-	]
-	for p in pillar_coords:
-		var pil: Node3D = GasingCatalog.load_glb_scene(GasingCatalog.PILLAR_GLB)
-		if pil != null:
-			pil.position = p
-			pil.scale = Vector3(1.15, 1.15, 1.15)
-			props_root.add_child(pil)
-
 
 func apply_stage_theme(stage: Dictionary) -> void:
 	if sky_mat != null:
-		sky_mat.sky_top_color = stage.get("sky_top", Color(0.28, 0.52, 0.76))
-		sky_mat.sky_horizon_color = stage.get("sky_horizon", Color(0.92, 0.78, 0.54))
+		sky_mat.sky_top_color = stage.get("sky_top", Color(0.24, 0.54, 0.82))
+		sky_mat.sky_horizon_color = stage.get("sky_horizon", Color(0.95, 0.84, 0.62))
+		var gcol: Color = stage.get("ground_color", Color(0.24, 0.38, 0.19))
+		sky_mat.ground_horizon_color = gcol.lerp(sky_mat.sky_horizon_color, 0.55)
+		sky_mat.ground_bottom_color = gcol.darkened(0.45)
+
+	if world_env != null and world_env.environment != null:
+		var env := world_env.environment
+		env.fog_light_color = stage.get("fog_color", Color(0.88, 0.82, 0.68))
+		env.fog_density = float(stage.get("fog_density", 0.011))
+
 	if sun_light != null:
-		sun_light.light_color = stage.get("sun_color", Color(1.0, 0.92, 0.78))
-		sun_light.light_energy = float(stage.get("sun_energy", 1.35))
+		sun_light.light_color = stage.get("sun_color", Color(1.0, 0.94, 0.80))
+		sun_light.light_energy = float(stage.get("sun_energy", 1.40))
+
+	if decor != null:
+		decor.apply_theme(stage)
 
 	if arena_node != null:
-		var clay_col: Color = stage.get("clay_tint", Color(0.68, 0.50, 0.33))
+		var clay_col: Color = stage.get("clay_tint", Color(0.70, 0.51, 0.34))
 		for ch in arena_node.get_children():
 			if ch is MeshInstance3D and String(ch.name).to_lower().contains("tanah"):
 				var mi := ch as MeshInstance3D
@@ -164,6 +159,7 @@ func apply_stage_theme(stage: Dictionary) -> void:
 					if mat is StandardMaterial3D:
 						var dup := mat.duplicate() as StandardMaterial3D
 						dup.albedo_color = clay_col
+						dup.roughness = 0.84
 						mi.set_surface_override_material(0, dup)
 
 
@@ -199,14 +195,17 @@ func screen_to_arena_xz(screen_pos: Vector2) -> Dictionary:
 
 func _process(delta: float) -> void:
 	var unscaled_dt: float = delta / maxf(0.05, Engine.time_scale)
+	if decor != null:
+		decor.step_ambient(unscaled_dt)
+
 	match cam_mode:
 		CamMode.LOBBY:
-			_orbit_angle += unscaled_dt * 0.24
-			_desired_pos = Vector3(sin(_orbit_angle) * 3.20, 1.66, cos(_orbit_angle) * 3.20)
-			_desired_target = Vector3(0.0, 0.18, 0.0)
+			_orbit_angle += unscaled_dt * 0.20
+			_desired_pos = Vector3(sin(_orbit_angle) * 3.45, 1.72, cos(_orbit_angle) * 3.45)
+			_desired_target = Vector3(0.0, 0.26, 0.0)
 		CamMode.BENGKEL:
-			_desired_pos = Vector3(0.76, 1.50, 2.85)
-			_desired_target = Vector3(0.76, 0.52, 0.0)
+			_desired_pos = Vector3(0.74, 1.38, 2.55)
+			_desired_target = Vector3(0.74, 0.36, 0.0)
 		CamMode.AIM:
 			_desired_pos = Vector3(0.0, 8.2, 9.6)
 			_desired_target = Vector3(0.0, 0.35, -0.35)

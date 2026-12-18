@@ -9,6 +9,7 @@ static func finalize_and_build(mc: MatchController) -> Dictionary:
 	var won: bool = false
 	var reward: int = 0
 	var subtitle: String = ""
+	var stat_cards: Array = []
 
 	if mc.mode == MatchController.Mode.LATIHAN:
 		won = mc.practice_handler.hits >= 3
@@ -20,6 +21,11 @@ static func finalize_and_build(mc: MatchController) -> Dictionary:
 			mc.practice_handler.targets.size(),
 			mc.practice_handler.score
 		]
+		stat_cards = [
+			{"label": "TARGET KENA", "val": "%d / %d" % [mc.practice_handler.hits, mc.practice_handler.targets.size()]},
+			{"label": "ZONA EMAS ★", "val": "%d×" % mc.perfect_throws},
+			{"label": "SKOR TOTAL", "val": "%d" % mc.practice_handler.score}
+		]
 	elif mc.mode == MatchController.Mode.ADU_URI:
 		won = mc.player_score > mc.ai_score
 		reward = int(round(float(mc.stage["reward"]) * 0.75)) + mc.parries_match * 12 if won else 30 + mc.parries_match * 8
@@ -28,6 +34,11 @@ static func finalize_and_build(mc: MatchController) -> Dictionary:
 			mc.duel_handler.uri_elapsed,
 			mc.clash_count,
 			mc.parries_match
+		]
+		stat_cards = [
+			{"label": "DURASI PUTAR", "val": "%.1f dtk" % mc.duel_handler.uri_elapsed},
+			{"label": "TOTAL BENTROK", "val": "%d×" % mc.clash_count},
+			{"label": "TANGKIS ★", "val": "%d×" % mc.parries_match}
 		]
 	else:
 		won = mc.player_score > mc.ai_score
@@ -45,6 +56,11 @@ static func finalize_and_build(mc: MatchController) -> Dictionary:
 			mc.parries_match,
 			mc.jurus_match
 		]
+		stat_cards = [
+			{"label": "SKOR AKHIR", "val": "%d - %d" % [mc.player_score, mc.ai_score]},
+			{"label": "TOTAL BENTROK", "val": "%d×" % mc.clash_count},
+			{"label": "TANGKIS / JURUS", "val": "%d★ / %d🔥" % [mc.parries_match, mc.jurus_match]}
+		]
 
 	return {
 		"won": won,
@@ -53,5 +69,6 @@ static func finalize_and_build(mc: MatchController) -> Dictionary:
 		"stage_name": String(mc.stage["name"]),
 		"opponent": String(mc.stage["opponent"]),
 		"reward": reward,
-		"subtitle": subtitle
+		"subtitle": subtitle,
+		"stat_cards": stat_cards
 	}

@@ -1,36 +1,35 @@
 # TODO — Gasing Nusantara 3D
 
-**Status Versi:** `v1.3.2` — **Refaktor Modular Penuh!** Seluruh 4 monolit besar dipecah ke modul ringkas (`<= 450 baris/file`), ditambah Global `GameEvents` Event Bus, `data/physics_config.json`, & 6 Gaya Jurus unik per jenis gasing!
+**Status Versi:** `v1.3.3` — **Upgrade Environment 3D Gelanggang Nusantara (4 Prop Sculta Baru + Atmosfer 5 Daerah) & Rombak UI Lobi, Panduan Cara Main, Bengkel, HUD Duel, & Hasil agar Super Mudah Dipahami!**
 **Aturan Versi Patch Berikutnya:** Gunakan format patch **`1`–`99`** (`1.3.1`–`1.3.99` / pola `X.Y.1`–`X.Y.99`) untuk setiap update patch berikutnya (bukan loncat minor version).
-**Mesin Aset 3D:** **Sculta MCP** (15 aset `.glb` di `assets/models/` + studio preview di `assets/previews/`).
+**Mesin Aset 3D:** **Sculta MCP** (19 aset `.glb` di `assets/models/`).
 
-## Fase 1.7.2 — Refaktor Modular Penuh & 6 Gaya Jurus (`v1.3.2`)
-- [x] Tambah **Global Event Bus** (`modules/core/GameEvents.gd` Autoload) untuk komunikasi longgar antar-modul (siap untuk plugin Achievement, Tutorial, & Multiplayer tanpa ubah `MatchController`)
-- [x] Eksternaliskan seluruh parameter fisika mangkok/giroskop/pantulan ke **`data/physics_config.json`** + **`modules/physics/PhysicsConfig.gd`**
-- [x] Pecah `scripts/Main.gd` (547 → ~145 baris) ke **`modules/ui/LobbyOverlay.gd`** & **`modules/ui/ResultModal.gd`**
-- [x] Pecah `modules/physics/GasingBody.gd` (629 → ~350 baris fisika murni) dengan memisahkan visual 3D, aura, perisai, & telegraph ke **`modules/physics/GasingVisuals.gd`**
-- [x] Pecah `modules/ui/GasingHudControls.gd` (613 → ~225 baris input multi-touch) dengan memisahkan renderer vektor 2D kubah kaca ke **`modules/ui/GlassHudRenderer.gd`**
-- [x] Pecah `modules/match/MatchController.gd` (1096 → ~425 baris orkestrator tipis) ke 5 modul khusus: **`LaunchPhaseHandler.gd`**, **`DuelPhaseHandler.gd`**, **`PracticeModeHandler.gd`**, **`MatchHudSync.gd`**, & **`MatchSummaryBuilder.gd`**
-- [x] Implementasikan **6 Gaya Jurus Unik** (`balanced`, `heavy`, `speed`, `stamina`, `defense`, `legend`) di `modules/combat/SkillSystem.gd`
-- [x] Upgrade `tools/check_gd.py` dengan deteksi duplikasi `class_name`, audit batas `<= 450 baris/modul`, & validasi 5 file `data/*.json` + aset `.glb`
+## Fase 1.7.3 — Environment Gelanggang Asri & UI Super Intuitif (`v1.3.3`)
+- [x] Pahat **4 Prop Environment Nusantara Baru** via **Sculta MCP** (`WT=ok NM=0`): `prop_lentera_pendopo.glb`, `prop_payung_tedung.glb`, `prop_bangku_tali.glb`, & `prop_rumpun_bambu.glb`
+- [x] Buat modul **`modules/world/ArenaDecorBuilder.gd`**: hamparan bertekstur prosedural, pelataran batu melingkar 16 ubin, cincin panduan kedalaman mangkok, siluet perbukitan 360°, 4 lentera berpijar (`OmniLight3D`), 4 payung tedung berganti warna per stage, 2 bangku tali, 8 rumpun bambu, & partikel kunang-kunang emas
+- [x] Perkaya **`data/stages.json`** & **`modules/world/ArenaWorld.gd`** dengan kabut atmosfer lembut (*exponential fog*), palet tanah/pelataran/kain/lentera, bintang kesulitan, & tagline per daerah Nusantara
+- [x] Rombak **`modules/ui/LobbyOverlay.gd`** + **`modules/ui/LobbyMapCarousel.gd`** jadi alur bernomor super jelas (`1. GASING KAMU` di kiri, showcase 3D lega di tengah, `2. PILIH MODE` beserta keterangan di kanan, `3. MAP CAROUSEL` & tombol `▶ MAIN SEKARANG` di bawah)
+- [x] Buat **`modules/ui/HelpGuideModal.gd`** (Panduan visual 3 langkah *Cara Main* dapat dibuka dari tombol `❓ CARA MAIN` di Lobi)
+- [x] Perjelas **`modules/ui/BengkelOverlay.gd`** (tab bernomor `1. GASING` / `2. PAKU` / `3. TALI`, chip stat & badge efek konkret, tombol langsung `▶ MAIN`)
+- [x] Perjelas **HUD & Kontrol Duel** (`MatchHudOverlay.gd`, `GlassHudRenderer.gd`, `MatchHudSync.gd`, `GasingHudControls.gd`): label bar **Putaran & Jurus**, penanda **`★ EMAS`/`★ LEPAS!`** & **`MU` vs `AI`**, label joystick **`BIDIK`/`GERAK`**, halo berkedip **`TANGKIS!`** saat lawan telegraph, sisa detik cooldown (`1.5d`), & pill instruksi kontras tinggi
+- [x] Upgrade **`modules/ui/ResultModal.gd`** & **`modules/match/MatchSummaryBuilder.gd`** dengan 3 kartu statistik jelas, tips taktis, & tombol cepat `🔧 GANTI GASING`
+
+## Fase 1.7.2 — Refaktor Modular Penuh & 6 Gaya Jurus (`v1.3.2` ✅ Build 107)
+- [x] Global `GameEvents` Event Bus, `data/physics_config.json`, seluruh modul `<= 450 baris`, 6 Gaya Jurus unik, & validator `tools/check_gd.py`
 
 ## Fase 1.7.1 — Hotfix Tata Letak Lobi 3D (`v1.3.1` ✅ Build 106)
-- [x] Perbaiki anchor `bot_holder` di Lobi agar Carousel Map, Pilihan Mode, & Tombol **`▶ MAIN SEKARANG`** tampil penuh & lega di bagian bawah layar + rapikan bingkai kamera `CamMode.LOBBY`
+- [x] Perbaiki anchor `bot_holder` di Lobi agar Carousel Map & Tombol `▶ MAIN SEKARANG` tampil penuh di layar
 
 ## Fase 1.7 — Arsitektur Modular Awal + Skill Combat + Tombol Besar (`v1.3.0` ✅ Build 105)
-- [x] Pecah proyek awal ke `data/*.json` + 8 modul fitur (`modules/`), integrasikan 11 Gasing Sculta terbuka gratis & Lobi Carousel 3D
-- [x] Sistem skill **⚡ SERANG / KRITIS**, **🛡️ BERTAHAN / TANGKIS SEMPURNA**, **🔥 JURUS**, AI Telegraph, & perbesar seluruh tombol kaca 3D
+- [x] Pecah proyek ke `data/*.json` + `modules/`, 11 Gasing Sculta terbuka gratis, Skill Serang/Bertahan/Parry/Jurus, & tombol kaca 3D besar
 
-## Fase 1.6 — Fisika Gasing Nyata Multi-Clash & Aturan Berhenti Duluan (`v1.2.0` ✅ Build 104)
-- [x] Hapus kalah instan Ring-Out, dinding kayu jadi bumper pantul penuh, Newtonian Multi-Clash, Death Wobble, & Continuous Spin Hum
-
-## Fase 1.5 & Fase 1 — Arena Mangkok Kerucut, Sculta 3D, & CI/CD (`v1.0.0` – `v1.1.0` ✅)
-- [x] Arena Mangkok Kerucut Cekung Sculta, Adu Lempar Bareng 4.5 dtk, Full-Height Right Power Bar, 3D Glass Buttons, & GitHub Actions Android APK + Telegram
+## Fase 1.6 & Sebelumnya (`v1.0.0` – `v1.2.0` ✅)
+- [x] Arena Mangkok Kerucut Cekung Sculta, Adu Lempar Bareng 4.5 dtk, Fisika Multi-Clash Berhenti Duluan Kalah, & CI/CD APK + Telegram
 
 ## Fase 2 — Kerja Paralel Tim (Siap Dikerjakan Bareng!)
 - [ ] **[Tim 3D Sculta]** Pahat model **Paku / Paksi modular** & gasing baru (`gasing_dayak.glb`, `gasing_barong.glb`) via **Sculta MCP** lalu daftarkan ke `data/gasings.json`
-- [ ] **[Tim World/VFX]** Pahat prop latar tambahan (`prop_tali_gulung.glb`, `prop_bangku_bambu.glb`, `prop_atap_joglo.glb`) & animasi gulungan tali 3D saat menahan *Lecut*
-- [ ] **[Tim UI/Plugin]** Tambah modul *Tutorial 1-Slide* & *Achievement* cukup dengan berlangganan sinyal di `GameEvents`
+- [ ] **[Tim World/VFX]** Tambah animasi gulungan tali 3D saat menahan *Lecut* di `modules/world/`
+- [ ] **[Tim UI/Plugin]** Tambah modul *Achievement / Lencana* dengan berlangganan sinyal di `GameEvents`
 
 ## Fase 3 — Mabar & Kompetitif
 - [ ] Mode *Pass & Play* 2 Pemain (`modules/match/PassPlayHandler.gd`) / LAN

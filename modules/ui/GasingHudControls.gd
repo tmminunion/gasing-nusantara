@@ -35,18 +35,22 @@ var bar_value: float = 0.0
 var bar_rival_value: float = -1.0
 var bar_sweet_lo: float = 0.76
 var bar_sweet_hi: float = 0.92
-var bar_label_top: String = "KUAT"
+var bar_label_top: String = "TENAGA"
 var bar_value_text: String = "0%"
 var bar_mode_rpm: bool = false
+var is_charging_bar: bool = false
 
-var primary_label: String = "LECUT!"
+var primary_label: String = "TAHAN!"
 var primary_cd_ratio: float = 0.0
+var primary_cd_sec: float = 0.0
 var primary_color: Color = Color(1.0, 0.66, 0.14)
 var primary_crit_glow: bool = false
 
 var sec1_label: String = "LURUS"
 var sec1_cd_ratio: float = 0.0
+var sec1_cd_sec: float = 0.0
 var sec1_active: bool = false
+var sec1_alert_glow: bool = false
 var sec1_icon: String = "curve"
 
 var sec2_label: String = "TENGAH"

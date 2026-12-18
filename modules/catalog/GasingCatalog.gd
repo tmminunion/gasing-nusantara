@@ -8,6 +8,10 @@ const ARENA_GLB := "res://assets/models/arena_gelanggang.glb"
 const CANDI_GLB := "res://assets/models/prop_candi_gate.glb"
 const PILLAR_GLB := "res://assets/models/prop_pendopo_pillar.glb"
 const BAMBU_TARGET_GLB := "res://assets/models/prop_target_bambu.glb"
+const LENTERA_GLB := "res://assets/models/prop_lentera_pendopo.glb"
+const PAYUNG_GLB := "res://assets/models/prop_payung_tedung.glb"
+const BANGKU_GLB := "res://assets/models/prop_bangku_tali.glb"
+const BAMBU_CLUMP_GLB := "res://assets/models/prop_rumpun_bambu.glb"
 
 const GASINGS_JSON := "res://data/gasings.json"
 const PARTS_JSON := "res://data/parts.json"
@@ -130,6 +134,10 @@ func _load_stages() -> Array:
 				d["sky_horizon"] = _rgb_to_color(d.get("sky_horizon"), Color(0.92, 0.78, 0.54))
 				d["sun_color"] = _rgb_to_color(d.get("sun_color"), Color(1.0, 0.92, 0.78))
 				d["clay_tint"] = _rgb_to_color(d.get("clay_tint"), Color(0.70, 0.51, 0.34))
+				d["ground_color"] = _rgb_to_color(d.get("ground_color"), Color(0.24, 0.36, 0.19))
+				d["plaza_color"] = _rgb_to_color(d.get("plaza_color"), Color(0.46, 0.40, 0.33))
+				d["accent_fabric"] = _rgb_to_color(d.get("accent_fabric"), Color(0.84, 0.24, 0.15))
+				d["fog_color"] = _rgb_to_color(d.get("fog_color"), Color(0.88, 0.80, 0.66))
 				out.append(d)
 	if out.size() > 0:
 		return out

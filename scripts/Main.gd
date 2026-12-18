@@ -10,6 +10,7 @@ var lobby_overlay: LobbyOverlay
 var bengkel_overlay: BengkelOverlay
 var match_controller: MatchController
 var result_modal: ResultModal
+var help_modal: HelpGuideModal
 
 var showcase_gasing: GasingBody
 var selected_stage_idx: int = 0
@@ -28,6 +29,7 @@ func _ready() -> void:
 	lobby_overlay = LobbyOverlay.new()
 	lobby_overlay.play_requested.connect(_on_lobby_play)
 	lobby_overlay.bengkel_requested.connect(_open_bengkel)
+	lobby_overlay.help_requested.connect(_open_help)
 	lobby_overlay.map_changed.connect(_on_map_changed)
 	lobby_overlay.gasing_cycled.connect(_cycle_gasing)
 	ui_layer.add_child(lobby_overlay)
@@ -95,11 +97,20 @@ func _open_bengkel() -> void:
 		_spawn_showcase_gasing()
 	bengkel_overlay = BengkelOverlay.new()
 	bengkel_overlay.closed.connect(_show_lobby)
+	bengkel_overlay.play_now_requested.connect(func() -> void: _launch_match(_last_mode))
 	bengkel_overlay.loadout_changed.connect(func() -> void:
 		_spawn_showcase_gasing()
 		GameEvents.emit_signal("loadout_changed", SaveData.equipped_gasing, SaveData.equipped_paku, SaveData.equipped_tali)
 	)
 	ui_layer.add_child(bengkel_overlay)
+
+
+func _open_help() -> void:
+	if help_modal != null and is_instance_valid(help_modal):
+		return
+	help_modal = HelpGuideModal.new()
+	help_modal.closed.connect(func() -> void: help_modal = null)
+	ui_layer.add_child(help_modal)
 
 
 func _launch_match(mode: MatchController.Mode) -> void:
@@ -125,6 +136,10 @@ func _show_result_modal(summary: Dictionary) -> void:
 
 	result_modal = ResultModal.new()
 	result_modal.retry_requested.connect(func() -> void: _launch_match(_last_mode))
+	result_modal.bengkel_requested.connect(func() -> void:
+		_show_lobby()
+		_open_bengkel()
+	)
 	result_modal.next_map_requested.connect(func() -> void:
 		selected_stage_idx = mini(selected_stage_idx + 1, GasingCatalog.STAGES.size() - 1)
 		_launch_match(MatchController.Mode.PANGKAH)
@@ -135,6 +150,9 @@ func _show_result_modal(summary: Dictionary) -> void:
 
 
 func _close_overlays() -> void:
+	if help_modal != null and is_instance_valid(help_modal):
+		help_modal.queue_free()
+		help_modal = null
 	if bengkel_overlay != null and is_instance_valid(bengkel_overlay):
 		bengkel_overlay.queue_free()
 		bengkel_overlay = null

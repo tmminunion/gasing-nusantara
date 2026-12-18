@@ -61,6 +61,7 @@ func start_pull(hud_ctrl: GasingHudControls) -> void:
 	pulling_string = true
 	pull_power = 0.14
 	pull_dir = 1.0
+	hud_ctrl.is_charging_bar = true
 	hud_ctrl.primary_label = "LEPAS!"
 
 
@@ -118,6 +119,7 @@ func step_power_bar(hud_ctrl: GasingHudControls, unscaled_dt: float) -> void:
 			pull_dir = 1.0
 	else:
 		pull_power = lerpf(pull_power, 0.0, unscaled_dt * 8.0)
+	hud_ctrl.is_charging_bar = pulling_string
 	hud_ctrl.bar_value = clampf(pull_power, 0.0, 1.0)
 	hud_ctrl.bar_value_text = "%d%%" % int(round(pull_power * 100.0))
 
@@ -206,7 +208,7 @@ func step_simultaneous_launch(mc: MatchController, steer: Vector2, unscaled_dt: 
 	var urgent: bool = launch_time_left <= 1.8
 	mc.hud_overlay.countdown_lbl.text = "⏱ LEMPAR BARENG: %.1f dtk" % maxf(0.0, launch_time_left)
 	mc.hud_overlay.countdown_lbl.add_theme_color_override("font_color", Color(1.0, 0.30, 0.22) if urgent else UiTheme.COL_BRASS)
-	mc.hud_overlay.launch_status_lbl.text = "ANDA: %s   |   LAWAN: %s" % [
+	mc.hud_overlay.launch_status_lbl.text = "KAMU: %s   |   LAWAN: %s" % [
 		"✓ TERLECUT" if player_launched else "SIAP...",
 		"✓ TERLECUT" if ai_launched else "SIAP..."
 	]

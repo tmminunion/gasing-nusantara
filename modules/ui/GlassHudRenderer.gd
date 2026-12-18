@@ -1,9 +1,8 @@
 class_name GlassHudRenderer
 extends RefCounted
 
-# modules/ui/GlassHudRenderer.gd — Renderer Vektor 2D Murni untuk Kontrol Kaca 3D Transparan.
-# Dipisahkan dari logika multi-touch (`GasingHudControls.gd`) agar Tim UI dapat mengubah gaya visual
-# kubah kaca, ikon, atau tabung bar kanan tanpa menyentuh input/hit-testing!
+# modules/ui/GlassHudRenderer.gd — Renderer Vektor 2D Murni untuk Kontrol Kaca 3D Transparan yang Informatif.
+# Menampilkan label MU/AI pada bar kanan, zona ★ EMAS/LEPAS!, peringatan Tangkis berkedip, & sisa detik cooldown!
 
 
 static func draw_all(c: GasingHudControls) -> void:
@@ -16,21 +15,23 @@ static func draw_all(c: GasingHudControls) -> void:
 static func draw_power_bar(c: GasingHudControls) -> void:
 	var r: Rect2 = c.bar_rect
 	var rad: float = 18.0
+	var font := ThemeDB.fallback_font
 
 	_draw_rounded_rect(c, Rect2(r.position + Vector2(3, 6), r.size), rad, Color(0.0, 0.0, 0.0, 0.28))
-	_draw_rounded_rect(c, r, rad, Color(0.06, 0.08, 0.14, 0.44))
+	_draw_rounded_rect(c, r, rad, Color(0.06, 0.08, 0.14, 0.48))
 
 	var inner := Rect2(r.position + Vector2(7, 30), Vector2(r.size.x - 14.0, maxf(60.0, r.size.y - 60.0)))
-	_draw_rounded_rect(c, inner, 11.0, Color(0.03, 0.04, 0.08, 0.58))
+	_draw_rounded_rect(c, inner, 11.0, Color(0.03, 0.04, 0.08, 0.62))
 
 	var v: float = clampf(c.bar_value, 0.0, 1.0)
+	var in_sweet: bool = (not c.bar_mode_rpm and v >= c.bar_sweet_lo and v <= c.bar_sweet_hi)
 	var fill_h: float = inner.size.y * v
 	if fill_h > 2.0:
 		var fill_col: Color
 		if c.bar_mode_rpm:
 			fill_col = Color(0.20, 0.88, 0.56, 0.86) if v > 0.48 else (Color(1.0, 0.72, 0.18, 0.90) if v > 0.24 else Color(0.96, 0.24, 0.20, 0.92))
-		elif v >= c.bar_sweet_lo and v <= c.bar_sweet_hi:
-			fill_col = Color(1.0, 0.82, 0.18, 0.95)
+		elif in_sweet:
+			fill_col = Color(1.0, 0.84, 0.18, 0.96)
 		elif v > c.bar_sweet_hi:
 			fill_col = Color(0.96, 0.28, 0.20, 0.90)
 		else:
@@ -45,13 +46,12 @@ static func draw_power_bar(c: GasingHudControls) -> void:
 		var y_hi: float = inner.end.y - inner.size.y * c.bar_sweet_hi
 		var y_lo: float = inner.end.y - inner.size.y * c.bar_sweet_lo
 		var sw_rect := Rect2(inner.position.x - 3.0, y_hi, inner.size.x + 6.0, maxf(8.0, y_lo - y_hi))
-		var pulse_a: float = 0.28 + 0.14 * sin(c.pulse_t)
+		var pulse_a: float = (0.48 if in_sweet else 0.28) + 0.14 * sin(c.pulse_t)
 		c.draw_rect(sw_rect, Color(1.0, 0.86, 0.20, pulse_a), true)
-		c.draw_rect(sw_rect, Color(1.0, 0.94, 0.48, 0.94), false, 2.6)
-		var font := ThemeDB.fallback_font
-		if font != null:
-			var star_y: float = (y_hi + y_lo) * 0.5 + 7.0
-			c.draw_string(font, Vector2(r.position.x - 24.0, star_y), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1.0, 0.88, 0.28))
+		c.draw_rect(sw_rect, Color(1.0, 0.96, 0.52, 0.96), false, 3.0 if in_sweet else 2.4)
+		var sw_mid_y: float = (y_hi + y_lo) * 0.5
+		var tag_txt: String = "★ LEPAS!" if (c.is_charging_bar and in_sweet) else "★ EMAS"
+		_draw_badge(c, Vector2(r.position.x - 44.0, sw_mid_y), tag_txt, Color(1.0, 0.84, 0.22), 11)
 
 	if c.bar_mode_rpm and c.bar_rival_value >= 0.0:
 		var rv: float = clampf(c.bar_rival_value, 0.0, 1.0)
@@ -59,31 +59,35 @@ static func draw_power_bar(c: GasingHudControls) -> void:
 		c.draw_line(Vector2(r.position.x - 4.0, ry), Vector2(r.end.x + 2.0, ry), Color(1.0, 0.28, 0.20, 0.96), 3.6, true)
 		var tri := PackedVector2Array([
 			Vector2(r.position.x - 2.0, ry),
-			Vector2(r.position.x - 15.0, ry - 7.0),
-			Vector2(r.position.x - 15.0, ry + 7.0)
+			Vector2(r.position.x - 14.0, ry - 6.5),
+			Vector2(r.position.x - 14.0, ry + 6.5)
 		])
 		c.draw_colored_polygon(tri, Color(1.0, 0.30, 0.22, 0.96))
+		if font != null:
+			c.draw_string(font, Vector2(r.position.x - 34.0, ry + 4.0), "AI", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.50, 0.42))
 
 	var needle_y: float = inner.end.y - fill_h
 	c.draw_line(Vector2(r.position.x + 2.0, needle_y), Vector2(r.end.x - 2.0, needle_y), Color(1.0, 1.0, 1.0, 0.96), 4.2, true)
-	c.draw_rect(Rect2(r.position + Vector2(3.0, 12.0), Vector2(4.5, maxf(10.0, r.size.y - 24.0))), Color(1.0, 1.0, 1.0, 0.22), true)
-	var border_col: Color = Color(1.0, 0.86, 0.36, 0.82) if (not c.bar_mode_rpm and v >= c.bar_sweet_lo and v <= c.bar_sweet_hi) else Color(0.75, 0.92, 1.0, 0.62)
-	_draw_rounded_border(c, r, rad, border_col, 2.6)
+	if c.bar_mode_rpm and font != null:
+		c.draw_string(font, Vector2(r.position.x - 36.0, needle_y + 4.0), "MU", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.54, 0.98, 0.74))
 
-	var f := ThemeDB.fallback_font
-	if f != null:
-		var t1 := f.get_string_size(c.bar_label_top, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
-		c.draw_string(f, Vector2(r.get_center().x - t1.x * 0.5, r.position.y + 21.0), c.bar_label_top, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.92, 0.62))
-		var t2 := f.get_string_size(c.bar_value_text, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
-		c.draw_string(f, Vector2(r.get_center().x - t2.x * 0.5, r.end.y - 9.0), c.bar_value_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 1.0, 1.0, 0.96))
+	c.draw_rect(Rect2(r.position + Vector2(3.0, 12.0), Vector2(4.5, maxf(10.0, r.size.y - 24.0))), Color(1.0, 1.0, 1.0, 0.22), true)
+	var border_col: Color = Color(1.0, 0.88, 0.32, 0.96) if in_sweet else Color(0.75, 0.92, 1.0, 0.64)
+	_draw_rounded_border(c, r, rad, border_col, 2.8 if in_sweet else 2.4)
+
+	if font != null:
+		var t1 := font.get_string_size(c.bar_label_top, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+		c.draw_string(font, Vector2(r.get_center().x - t1.x * 0.5, r.position.y + 20.0), c.bar_label_top, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.92, 0.62))
+		var t2 := font.get_string_size(c.bar_value_text, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+		c.draw_string(font, Vector2(r.get_center().x - t2.x * 0.5, r.end.y - 9.0), c.bar_value_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 1.0, 1.0, 0.96))
 
 
 static func draw_joystick(c: GasingHudControls) -> void:
 	var jc: Vector2 = c.joy_center
 	var jr: float = GasingHudControls.JOY_RADIUS
 	c.draw_circle(jc + Vector2(0, 9), jr, Color(0, 0, 0, 0.20))
-	c.draw_circle(jc, jr, Color(0.06, 0.10, 0.18, 0.26))
-	c.draw_arc(jc, jr, 0.0, TAU, 56, Color(0.95, 0.82, 0.42, 0.60), 3.5, true)
+	c.draw_circle(jc, jr, Color(0.06, 0.10, 0.18, 0.30))
+	c.draw_arc(jc, jr, 0.0, TAU, 56, Color(0.95, 0.82, 0.42, 0.64), 3.5, true)
 	c.draw_arc(jc, jr * 0.62, 0.0, TAU, 40, Color(0.95, 0.82, 0.42, 0.22), 2.2, true)
 	c.draw_arc(jc, jr - 3.5, deg_to_rad(200.0), deg_to_rad(340.0), 22, Color(1, 1, 1, 0.42), 3.6, true)
 
@@ -91,22 +95,19 @@ static func draw_joystick(c: GasingHudControls) -> void:
 		var d := Vector2(cos(ang), sin(ang))
 		var perp := Vector2(-d.y, d.x)
 		var tip: Vector2 = jc + d * (jr * 0.83)
-		c.draw_colored_polygon(PackedVector2Array([tip, tip - d * 12.0 - perp * 8.5, tip - d * 12.0 + perp * 8.5]), Color(1, 1, 1, 0.34))
+		c.draw_colored_polygon(PackedVector2Array([tip, tip - d * 12.0 - perp * 8.5, tip - d * 12.0 + perp * 8.5]), Color(1, 1, 1, 0.36))
 
 	var kc: Vector2 = c.joy_knob
 	var kr: float = GasingHudControls.JOY_KNOB_R
 	c.draw_circle(kc + Vector2(0, 9), kr, Color(0, 0, 0, 0.24))
 	c.draw_circle(kc + Vector2(0, 5.5), kr, Color(0.32, 0.22, 0.06, 0.58))
-	c.draw_circle(kc, kr, Color(0.98, 0.78, 0.26, 0.40))
-	c.draw_circle(kc, kr * 0.72, Color(1.0, 0.92, 0.64, 0.20))
+	c.draw_circle(kc, kr, Color(0.98, 0.78, 0.26, 0.44))
+	c.draw_circle(kc, kr * 0.72, Color(1.0, 0.92, 0.64, 0.22))
 	c.draw_arc(kc, kr, 0.0, TAU, 36, Color(1.0, 0.92, 0.58, 0.88), 3.4, true)
 	c.draw_arc(kc, kr * 0.76, deg_to_rad(205.0), deg_to_rad(335.0), 18, Color(1, 1, 1, 0.60), 4.5, true)
 
-	var f := ThemeDB.fallback_font
-	if f != null:
-		var lbl: String = "BIDIK" if c.is_launch_phase else "MIRING"
-		var sz := f.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, 14)
-		c.draw_string(f, Vector2(jc.x - sz.x * 0.5, jc.y + jr + 22.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.95, 0.80, 0.92))
+	var lbl: String = "BIDIK" if c.is_launch_phase else "GERAK"
+	_draw_badge(c, Vector2(jc.x, jc.y + jr + 16.0), lbl, Color(0.95, 0.80, 0.34), 12)
 
 
 static func draw_buttons(c: GasingHudControls) -> void:
@@ -123,16 +124,21 @@ static func draw_buttons(c: GasingHudControls) -> void:
 		var base_c: Color = bd["color"] as Color
 		var is_down: bool = bool(bd["pressed"])
 		var cd_ratio: float = 0.0
+		var cd_sec: float = 0.0
 		var disabled_dim: bool = false
 		if bid == "primary":
 			cd_ratio = c.primary_cd_ratio
+			cd_sec = c.primary_cd_sec
 		elif bid == "sec1":
 			cd_ratio = c.sec1_cd_ratio
+			cd_sec = c.sec1_cd_sec
 		elif bid == "sec2" and c.sec2_icon == "jurus" and not c.sec2_ready:
 			disabled_dim = true
 		var on_cd: bool = (cd_ratio > 0.01)
 
-		var draw_col: Color = base_c.darkened(0.45) if (on_cd or disabled_dim) else base_c
+		var draw_col: Color = base_c.darkened(0.46) if (on_cd or disabled_dim) else base_c
+		if bid == "sec1" and c.sec1_alert_glow and not on_cd:
+			draw_col = Color(0.24, 0.96, 1.0)
 		var face_c: Vector2 = pos + Vector2(0, 6.0 if is_down else 0.0)
 
 		_draw_button_halo(c, bid, pos, r, draw_col, is_down, on_cd)
@@ -147,8 +153,16 @@ static func draw_buttons(c: GasingHudControls) -> void:
 				c.draw_arc(face_c, r + 5.0, -PI * 0.5, -PI * 0.5 + TAU * gr, 36, gcol, 5.2, true)
 
 		var sh := Color(0, 0, 0, 0.34)
-		var ic := Color(1, 1, 1, 0.60 if (on_cd or disabled_dim) else 0.98)
+		var ic := Color(1, 1, 1, 0.42 if on_cd else (0.60 if disabled_dim else 0.98))
 		_draw_button_icon_and_badge(c, bid, face_c, r, draw_col, sh, ic)
+
+		if on_cd and cd_sec > 0.05:
+			var f := ThemeDB.fallback_font
+			if f != null:
+				var cd_txt: String = "%.1fd" % cd_sec
+				var tsz := f.get_string_size(cd_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 20)
+				c.draw_string(f, Vector2(face_c.x - tsz.x * 0.5 + 1.5, face_c.y + 8.5), cd_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0, 0, 0, 0.82))
+				c.draw_string(f, Vector2(face_c.x - tsz.x * 0.5, face_c.y + 7.0), cd_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1.0, 0.95, 0.64))
 
 
 static func _draw_button_halo(c: GasingHudControls, bid: String, pos: Vector2, r: float, draw_col: Color, is_down: bool, on_cd: bool) -> void:
@@ -156,9 +170,11 @@ static func _draw_button_halo(c: GasingHudControls, bid: String, pos: Vector2, r
 		c.draw_circle(pos, r * 1.18, Color(draw_col.r, draw_col.g, draw_col.b, 0.30))
 	elif bid == "primary" and not on_cd:
 		var pr: float = r + 6.0 + sin(c.pulse_t) * (4.5 if c.primary_crit_glow else 3.0)
-		c.draw_arc(pos, pr, 0.0, TAU, 40, Color(draw_col.r, draw_col.g, draw_col.b, 0.72 if c.primary_crit_glow else 0.52), 3.6 if c.primary_crit_glow else 2.8, true)
-	elif bid == "sec1" and c.sec1_active:
-		c.draw_arc(pos, r + 7.0, 0.0, TAU, 36, Color(0.42, 0.98, 1.0, 0.92), 4.5, true)
+		c.draw_arc(pos, pr, 0.0, TAU, 40, Color(draw_col.r, draw_col.g, draw_col.b, 0.78 if c.primary_crit_glow else 0.54), 3.8 if c.primary_crit_glow else 2.8, true)
+	elif bid == "sec1" and (c.sec1_active or (c.sec1_alert_glow and not on_cd)):
+		var pulse_r: float = r + 7.0 + sin(c.pulse_t * 2.2) * (6.5 if c.sec1_alert_glow else 2.0)
+		var ring_c: Color = Color(1.0, 0.88, 0.24, 0.96) if c.sec1_alert_glow else Color(0.42, 0.98, 1.0, 0.92)
+		c.draw_arc(pos, pulse_r, 0.0, TAU, 36, ring_c, 5.2 if c.sec1_alert_glow else 4.2, true)
 	elif bid == "sec2" and c.sec2_icon == "jurus" and c.sec2_ready:
 		var jr_p: float = r + 6.0 + sin(c.pulse_t * 1.4) * 5.0
 		c.draw_arc(pos, jr_p, 0.0, TAU, 40, Color(1.0, 0.84, 0.24, 0.92), 4.5, true)
@@ -312,8 +328,8 @@ static func _draw_badge(canvas: CanvasItem, pos: Vector2, label_txt: String, acc
 	if font == null or label_txt == "":
 		return
 	var tsz := font.get_string_size(label_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
-	var w: float = tsz.x + 20.0
-	var h: float = float(fsize) + 11.0
+	var w: float = tsz.x + 18.0
+	var h: float = float(fsize) + 10.0
 	var rect := Rect2(pos.x - w * 0.5, pos.y - h * 0.5, w, h)
 	canvas.draw_rect(rect, Color(0.05, 0.04, 0.03, 0.90), true)
 	canvas.draw_rect(rect, accent.lightened(0.30), false, 2.0)

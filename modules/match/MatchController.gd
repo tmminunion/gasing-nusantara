@@ -136,7 +136,7 @@ func _start_new_match() -> void:
 	SfxManager.stop_spin_hum()
 
 	var p_stats: Dictionary = GasingCatalog.compute_stats(SaveData.equipped_gasing, SaveData.equipped_paku, SaveData.equipped_tali)
-	hud_overlay.p_name_lbl.text = "ANDA • %s" % String(p_stats["name"])
+	hud_overlay.p_name_lbl.text = "KAMU • %s" % String(p_stats["name"])
 	hud_overlay.p_rpm_bar.max_value = float(p_stats["max_rpm"]) * 1.12
 	MatchHudSync.sync_sweet_spot_bounds(hud_ctrl, p_stats)
 
