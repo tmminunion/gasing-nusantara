@@ -1,0 +1,161 @@
+name: Build Gasing Nusantara Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+  workflow_dispatch:
+
+concurrency:
+  group: build-gasing-nusantara-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  GODOT_VERSION: 4.5.2-stable
+  GODOT_TEMPLATE_DIR: 4.5.2.stable
+
+jobs:
+  build-apk:
+    name: Export Godot 4.5 Android APK (16:9 Landscape)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Cek Sintaks GDScript
+        run: |
+          python3 -m pip install --quiet "gdtoolkit==4.*"
+          python3 tools/check_gd.py
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cache Godot Engine & Android Export Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-android-templates-v1
+
+      - name: Download Godot 4.5.2 & Android Export Templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-bin ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          curl -fSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64
+
+          curl -fSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_export_templates.tpz"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl_extract
+          mv /tmp/tpl_extract/templates/* ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}/
+          rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/tpl_extract
+
+      - name: Configure Persistent Keystore & Godot Android Settings
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          mkdir -p ~/.android ~/.config/godot build
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | head -n 5
+          else
+            echo "::error::ANDROID_DEBUG_KEYSTORE_B64 secret belum diatur! APK tidak boleh pakai keystore acak."
+            exit 1
+          fi
+          cat <<EOF > ~/.config/godot/editor_settings-4.5.tres
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/android_sdk_path = "${SDK_DIR}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          cp ~/.config/godot/editor_settings-4.5.tres ~/.config/godot/editor_settings-4.tres
+
+      - name: Import Assets & Export Android APK (Auto-Increment VersionCode)
+        id: export
+        run: |
+          GODOT="/tmp/godot-bin/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64"
+          VER_NAME=$(sed -n 's/^config\/version="\([0-9.]*\)"/\1/p' project.godot | head -1)
+          VER_NAME="${VER_NAME:-1.0.0}"
+          BUILD_CODE=$((100 + ${{ github.run_number }}))
+          sed -i "s/^version\/code=.*/version\/code=${BUILD_CODE}/" export_presets.cfg
+          sed -i "s/^version\/name=.*/version\/name=\"${VER_NAME}\"/" export_presets.cfg
+          grep -E "^version/" export_presets.cfg
+          OUT_APK="build/GasingNusantara-v${VER_NAME}-debug.apk"
+          "$GODOT" --headless --path . --import 2>&1 | tee /tmp/import.log || true
+          set -o pipefail
+          "$GODOT" --headless --verbose --path . --export-debug "Android" "$OUT_APK" 2>&1 | tee /tmp/export.log
+          if grep -qE "SCRIPT ERROR:|ERROR: Failed to load script|Parse Error:" /tmp/import.log /tmp/export.log; then
+            echo "::error::Godot script error detected during import/export!"
+            grep -nE "SCRIPT ERROR:|ERROR: Failed to load script|Parse Error:" /tmp/import.log /tmp/export.log | head -n 30
+            exit 1
+          fi
+          ls -lh "$OUT_APK"
+          echo "apk_path=${OUT_APK}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=GasingNusantara-v${VER_NAME}-debug.apk" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VER_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_code=${BUILD_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GasingNusantara-v${{ steps.export.outputs.version_name }}-b${{ steps.export.outputs.build_code }}-apk
+          path: ${{ steps.export.outputs.apk_path }}
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.export.outputs.version_name }}
+          name: Gasing Nusantara v${{ steps.export.outputs.version_name }} (build ${{ steps.export.outputs.build_code }})
+          body: |
+            Build otomatis Android APK (16:9 Landscape) untuk **Gasing Nusantara** (`id.nufat.gasingnusantara`).
+            - 5 Model Gasing 3D + Gelanggang & Prop Nusantara orisinal hasil pahatan **Sculta**
+            - Signed dengan persistent keystore (bisa langsung **Update/Timpa** tanpa uninstall)
+            - Build Code: `${{ steps.export.outputs.build_code }}`
+          files: ${{ steps.export.outputs.apk_path }}
+
+      - name: Send Build Notification & Link to Telegram
+        if: always()
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          JOB_STATUS: ${{ job.status }}
+          APK_PATH: "${{ steps.export.outputs.apk_path }}"
+          APK_NAME: "${{ steps.export.outputs.apk_name }}"
+          RELEASE_TAG: "v${{ steps.export.outputs.version_name }}"
+          BUILD_CODE: "${{ steps.export.outputs.build_code }}"
+          RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then exit 0; fi
+          if [ "$JOB_STATUS" = "cancelled" ]; then exit 0; fi
+          FIRST_LINE=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-120)
+          ENC_TAG=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$RELEASE_TAG")
+          RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/${ENC_TAG}"
+          APK_URL="https://github.com/${{ github.repository }}/releases/download/${ENC_TAG}/${APK_NAME}"
+          if [ "$JOB_STATUS" = "success" ] && [ -f "$APK_PATH" ]; then
+            APK_MB=$(awk "BEGIN {printf \"%.2f\", $(wc -c < "$APK_PATH")/1048576}")
+            MSG=$(printf "🌀 Gasing Nusantara %s (b%s) berhasil dibuild!\n📝 %s\n📱 APK: %s (%s MB)\n⬇️ Direct APK: %s\n📥 Release: %s" "$RELEASE_TAG" "$BUILD_CODE" "$FIRST_LINE" "$APK_NAME" "$APK_MB" "$APK_URL" "$RELEASE_URL")
+          else
+            MSG=$(printf "❌ Build Gasing Nusantara %s GAGAL (status: %s).\n📝 %s\n🔎 Log: %s" "$RELEASE_TAG" "$JOB_STATUS" "$FIRST_LINE" "$RUN_URL")
+          fi
+          curl -4 -sS --retry 3 --retry-delay 2 --max-time 20 -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT_ID}" \
+            --data-urlencode "text=${MSG}" \
+            --data-urlencode "disable_web_page_preview=true" > /dev/null
