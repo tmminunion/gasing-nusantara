@@ -13,7 +13,7 @@ var equipped_gasing: String = "panggal"
 var equipped_paku: String = "besi_tumpul"
 var equipped_tali: String = "rami_klasik"
 
-var unlocked_stage: int = 0
+var unlocked_stage: int = 99
 var wins_total: int = 0
 var pangkah_kos: int = 0
 var best_uri_sec: float = 0.0
@@ -35,7 +35,7 @@ func load_save() -> void:
 	equipped_gasing = String(cfg.get_value("player", "equipped_gasing", "panggal"))
 	equipped_paku = String(cfg.get_value("player", "equipped_paku", "besi_tumpul"))
 	equipped_tali = String(cfg.get_value("player", "equipped_tali", "rami_klasik"))
-	unlocked_stage = int(cfg.get_value("progress", "unlocked_stage", 0))
+	unlocked_stage = 99
 	wins_total = int(cfg.get_value("stats", "wins_total", 0))
 	pangkah_kos = int(cfg.get_value("stats", "pangkah_kos", 0))
 	best_uri_sec = float(cfg.get_value("stats", "best_uri_sec", 0.0))
@@ -87,58 +87,40 @@ func add_coins(amount: int) -> void:
 	save_now()
 
 
-func is_gasing_unlocked(gid: String) -> bool:
-	return unlocked_gasings.has(gid)
+func is_gasing_unlocked(_gid: String) -> bool:
+	return true
 
 
-func is_paku_unlocked(pid: String) -> bool:
-	return unlocked_pakus.has(pid)
+func is_paku_unlocked(_pid: String) -> bool:
+	return true
 
 
-func is_tali_unlocked(tid: String) -> bool:
-	return unlocked_talis.has(tid)
+func is_tali_unlocked(_tid: String) -> bool:
+	return true
 
 
-func buy_or_equip_gasing(gid: String, price: int) -> bool:
-	if is_gasing_unlocked(gid):
-		equipped_gasing = gid
-		save_now()
-		return true
-	if coins >= price:
-		coins -= price
+func buy_or_equip_gasing(gid: String, _price: int = 0) -> bool:
+	if not unlocked_gasings.has(gid):
 		unlocked_gasings.append(gid)
-		equipped_gasing = gid
-		save_now()
-		return true
-	return false
+	equipped_gasing = gid
+	save_now()
+	return true
 
 
-func buy_or_equip_paku(pid: String, price: int) -> bool:
-	if is_paku_unlocked(pid):
-		equipped_paku = pid
-		save_now()
-		return true
-	if coins >= price:
-		coins -= price
+func buy_or_equip_paku(pid: String, _price: int = 0) -> bool:
+	if not unlocked_pakus.has(pid):
 		unlocked_pakus.append(pid)
-		equipped_paku = pid
-		save_now()
-		return true
-	return false
+	equipped_paku = pid
+	save_now()
+	return true
 
 
-func buy_or_equip_tali(tid: String, price: int) -> bool:
-	if is_tali_unlocked(tid):
-		equipped_tali = tid
-		save_now()
-		return true
-	if coins >= price:
-		coins -= price
+func buy_or_equip_tali(tid: String, _price: int = 0) -> bool:
+	if not unlocked_talis.has(tid):
 		unlocked_talis.append(tid)
-		equipped_tali = tid
-		save_now()
-		return true
-	return false
+	equipped_tali = tid
+	save_now()
+	return true
 
 
 func record_stage_win(stage_idx: int, reward_coins: int) -> void:

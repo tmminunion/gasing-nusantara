@@ -52,7 +52,7 @@ func _build_ui() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(title)
 
-	_coin_label = UiTheme.make_label("🪙 120", 19, UiTheme.COL_BRASS, HORIZONTAL_ALIGNMENT_RIGHT)
+	_coin_label = UiTheme.make_label("SEMUA TERBUKA", 15, Color(0.36, 0.96, 0.64), HORIZONTAL_ALIGNMENT_RIGHT)
 	th.add_child(_coin_label)
 
 	# Bottom-left Current Stats Card (under 3D live rotating Gasing on left side of screen!)
@@ -128,7 +128,7 @@ func _build_ui() -> void:
 	tab_row.add_theme_constant_override("separation", 8)
 	rv.add_child(tab_row)
 
-	var tab_titles: Array[String] = ["GASING (5)", "PAKU / PAKSI (3)", "TALI LILIT (3)"]
+	var tab_titles: Array[String] = ["GASING (%d)" % GasingCatalog.GASINGS.size(), "PAKU / PAKSI (%d)" % GasingCatalog.PAKUS.size(), "TALI LILIT (%d)" % GasingCatalog.TALIS.size()]
 	for i in range(tab_titles.size()):
 		var tb := Button.new()
 		tb.text = tab_titles[i]
@@ -155,7 +155,7 @@ func _build_ui() -> void:
 
 
 func refresh() -> void:
-	_coin_label.text = "🪙 %d Koin" % SaveData.coins
+	_coin_label.text = "SEMUA TERBUKA · %d GASING" % GasingCatalog.GASINGS.size()
 
 	for i in range(_tab_btns.size()):
 		var active: bool = (i == _tab_idx)
@@ -264,7 +264,7 @@ func _add_item_card(
 		btn.text = "PASANG"
 		UiTheme.style_button(btn, UiTheme.COL_AMBER, Color.WHITE, 12, 15)
 	else:
-		btn.text = "🪙 %d BELI" % price
+		btn.text = "PASANG"
 		var can_buy: bool = SaveData.coins >= price
 		UiTheme.style_button(btn, UiTheme.COL_EMERALD if can_buy else Color(0.32, 0.24, 0.20), Color.WHITE, 12, 15)
 		btn.disabled = not can_buy
