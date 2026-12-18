@@ -1,0 +1,30 @@
+# TODO — Gasing Nusantara 3D
+
+**Status Versi:** `v1.0.0` (Prototipe Lengkap Playable — Godot 4.5 Landscape 16:9 + 9 Aset 3D Sculta)
+
+## Fase 1 — Fondasi, Aset 3D Sculta & Gameplay Inti (`v1.0.0`)
+- [x] Pahat 5 model Gasing Nusantara autentik (`.glb` + preview 4-view `.png`) via Sculta MCP:
+  - [x] `gasing_panggal.glb` (Jawa & Sunda)
+  - [x] `gasing_jantung.glb` (Melayu Riau — simpai timah + 12 paku keling)
+  - [x] `gasing_piring.glb` (Kepri & Natuna — cakram lebar + cincin kuningan)
+  - [x] `gasing_berembang.glb` (Lombok Sasak — kayu ulin bertingkat + cincin perunggu ganda)
+  - [x] `gasing_pusaka.glb` (Pusaka Surya Majapahit — kayu eboni + ring surya 16-gigi emas)
+- [x] Pahat aset 3D lingkungan gelanggang Nusantara via Sculta MCP:
+  - [x] `arena_gelanggang.glb` (tanah liat, kapur kuning & putih, bingkai kayu-rotan, 8 lentera batu)
+  - [x] `prop_candi_gate.glb` (Gapura Candi Bentar)
+  - [x] `prop_pendopo_pillar.glb` (Tiang Soko Guru Pendopo)
+  - [x] `prop_target_bambu.glb` (Target Bambu Latihan Pangkah)
+- [x] Generate ikon aplikasi `assets/icon_512.png` dan `assets/boot_splash.png`
+- [x] Buat konfigurasi Godot 4.5 (`GL Compatibility`, `1280×720`, `orientation=4`) & Autoload (`GasingCatalog`, `SaveData`, `SfxManager`, `BgmManager`)
+- [x] Implementasi fisika giroskopik & pangkah realistis (`GasingBody.gd`, `ArenaVfx.gd`, `TargetBambu.gd`)
+- [x] Implementasi dunia 3D dinamis & kamera sinematik 5 tema daerah Nusantara (`ArenaWorld.gd`)
+- [x] Implementasi 3 mode permainan penuh (`MatchController.gd`): Pangkah Tradisional Bo3, Adu Uri, & Latihan Pangkah
+- [x] Implementasi Lobi 16:9, Bengkel Gasing 3D real-time (`BengkelOverlay.gd`), & audio prosedural Nusantara (`SfxManager.gd`, `BgmManager.gd`)
+- [x] Verifikasi seluruh 12 file GDScript lolos parsing `gdtoolkit` tanpa error
+
+## Fase 2 — Polish Visual, Audio Dinamis & Build Android CI/CD
+- [ ] Tambahkan *Spin Hum* (suara dengung gasing real-time menyesuaikan pitch & volume dengan RPM)
+- [ ] Tambahkan animasi tangan/tali melilit 3D di dekat kamera saat menahan *Tarik Tali*
+- [ ] Tambahkan mode *Pass & Play* (Mabar 2 Pemain lokal di 1 perangkat)
+- [ ] Siapkan `export_presets.cfg` Android (`id.nufat.gasingnusantara`) + `.github/workflows/build-apk.yml` untuk build APK otomatis di GitHub Actions
+- [ ] Uji langsung APK di perangkat Android untuk kalibrasi sensitivitas drag & ukuran font Landscape
