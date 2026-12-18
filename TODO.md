@@ -1,10 +1,11 @@
 # TODO — Gasing Nusantara 3D
 
-**Status Versi:** `v1.3.3` — **Upgrade Environment 3D Gelanggang Nusantara (4 Prop Sculta Baru + Atmosfer 5 Daerah) & Rombak UI Lobi, Panduan Cara Main, Bengkel, HUD Duel, & Hasil agar Super Mudah Dipahami!**
+**Status Versi:** `v1.3.3` ✅ (Build 108) — **Upgrade Environment 3D Gelanggang Nusantara (4 Prop Sculta Baru + Atmosfer 5 Daerah) & Rombak UI Lobi, Panduan Cara Main, Bengkel, HUD Duel, & Hasil agar Super Mudah Dipahami!**
 **Aturan Versi Patch Berikutnya:** Gunakan format patch **`1`–`99`** (`1.3.1`–`1.3.99` / pola `X.Y.1`–`X.Y.99`) untuk setiap update patch berikutnya (bukan loncat minor version).
 **Mesin Aset 3D:** **Sculta MCP** (19 aset `.glb` di `assets/models/`).
+**Roadmap Hybrid DLC:** Lihat rincian teknis, skema JSON, & checklist lengkap di [`DLC_TODO.md`](DLC_TODO.md).
 
-## Fase 1.7.3 — Environment Gelanggang Asri & UI Super Intuitif (`v1.3.3`)
+## Fase 1.7.3 — Environment Gelanggang Asri & UI Super Intuitif (`v1.3.3` ✅ Build 108)
 - [x] Pahat **4 Prop Environment Nusantara Baru** via **Sculta MCP** (`WT=ok NM=0`): `prop_lentera_pendopo.glb`, `prop_payung_tedung.glb`, `prop_bangku_tali.glb`, & `prop_rumpun_bambu.glb`
 - [x] Buat modul **`modules/world/ArenaDecorBuilder.gd`**: hamparan bertekstur prosedural, pelataran batu melingkar 16 ubin, cincin panduan kedalaman mangkok, siluet perbukitan 360°, 4 lentera berpijar (`OmniLight3D`), 4 payung tedung berganti warna per stage, 2 bangku tali, 8 rumpun bambu, & partikel kunang-kunang emas
 - [x] Perkaya **`data/stages.json`** & **`modules/world/ArenaWorld.gd`** dengan kabut atmosfer lembut (*exponential fog*), palet tanah/pelataran/kain/lentera, bintang kesulitan, & tagline per daerah Nusantara
@@ -26,8 +27,14 @@
 ## Fase 1.6 & Sebelumnya (`v1.0.0` – `v1.2.0` ✅)
 - [x] Arena Mangkok Kerucut Cekung Sculta, Adu Lempar Bareng 4.5 dtk, Fisika Multi-Clash Berhenti Duluan Kalah, & CI/CD APK + Telegram
 
-## Fase 2 — Kerja Paralel Tim (Siap Dikerjakan Bareng!)
-- [ ] **[Tim 3D Sculta]** Pahat model **Paku / Paksi modular** & gasing baru (`gasing_dayak.glb`, `gasing_barong.glb`) via **Sculta MCP** lalu daftarkan ke `data/gasings.json`
+## Fase 2 — Sistem Hybrid DLC OTA & Kerja Paralel Tim (`v1.3.4+`)
+- [ ] **[Sistem Hybrid DLC — Lihat [`DLC_TODO.md`](DLC_TODO.md)]** Implementasi penuh sistem DLC OTA tanpa rebuild APK:
+  - [ ] Fase DLC-0: Tambah `permissions/internet=true` di `export_presets.cfg`, `dlc/**` di `paths-ignore`, & verifikasi `?game=gasing` di `/api/dlc`
+  - [ ] Fase DLC-1: Modul `modules/dlc/` (`DlcConfig`, `DlcStorage` SHA-256 + atomic write, `DlcDownloader` `accept_gzip=false`, `DlcManager` Autoload)
+  - [ ] Fase DLC-2: `DlcCatalogMerger` hot-reload `GasingCatalog` (`.glb`/JSON/Stage/Parts/Config/BGM) + fallback aman `SaveData`
+  - [ ] Fase DLC-3: UI **`📦 PUSAT DLC`** (`modules/ui/DlcHubModal.gd`) & badge update di `LobbyOverlay`
+  - [ ] Fase DLC-4 & 5: Validator `tools/validate_dlc.py` + Paket DLC Perdana (*Gasing Dayak*, *Gasing Barong*, *Pura Uluwatu Bali*, *Festival Malam*)
+- [ ] **[Tim 3D Sculta]** Pahat model **Paku / Paksi modular** & gasing baru (`gasing_dayak.glb`, `gasing_barong.glb`) via **Sculta MCP** lalu distribusikan via DLC atau `data/gasings.json`
 - [ ] **[Tim World/VFX]** Tambah animasi gulungan tali 3D saat menahan *Lecut* di `modules/world/`
 - [ ] **[Tim UI/Plugin]** Tambah modul *Achievement / Lencana* dengan berlangganan sinyal di `GameEvents`
 

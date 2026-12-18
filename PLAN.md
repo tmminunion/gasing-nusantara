@@ -67,10 +67,11 @@ gasing-nusantara/
 ---
 
 ## 5. Rencana Pengembangan Berikutnya
-- **Fase 2 (Ekspansi Paralel Tim):**
-  - Pahat model **Paku / Paksi modular** & **Gasing Baru** (`gasing_dayak.glb`, `gasing_barong.glb`) via **Sculta MCP** → cukup tambah entri di `data/gasings.json`.
-  - Tambah animasi gulungan tali 3D saat menahan *Lecut* di `modules/world/`.
-  - Tambah modul plugin *Achievement / Lencana* cukup dengan berlangganan sinyal di `GameEvents`.
+- **Fase 2 — Sistem Hybrid DLC OTA (`v1.3.4+`, detail lengkap di [`DLC_TODO.md`](DLC_TODO.md)):**
+  - Tambah folder modular `modules/dlc/` (`DlcConfig`, `DlcStorage`, `DlcDownloader`, `DlcManager` Autoload, `DlcCatalogMerger`) yang terhubung ke manifest multi-game `/api/dlc?game=gasing` + CDN Google Drive (`https://dev.bungtemin.net/api/drive/<FILE_ID>`).
+  - Manfaatkan jalur `GLTFDocument` runtime di `GasingCatalog.load_glb_scene()` untuk memuat model Sculta `.glb`, JSON Stage/Gasing/Part, BGM `.ogg`, live balance `config`, dan paket `.pck` langsung dari `user://dlc/` dengan verifikasi SHA-256 & dukungan 100% offline.
+  - Tambah UI **`📦 PUSAT DLC`** (`modules/ui/DlcHubModal.gd`) di Lobi, validator `tools/validate_dlc.py`, serta `permissions/internet=true` di `export_presets.cfg`.
+  - Pahat paket perdana via **Sculta MCP** (*Gasing Dayak*, *Gasing Barong*, *Pura Uluwatu Bali*, *Festival Lampion Malam*), animasi gulungan tali 3D saat menahan *Lecut*, dan plugin *Achievement / Lencana* via `GameEvents`.
 - **Fase 3 (Mabar & Kompetitif):**
   - Mode *Pass & Play* 2 Pemain (`modules/match/PassPlayHandler.gd`) / LAN multiplayer.
   - Papan peringkat rekor *Adu Uri* & *Tangkis Sempurna*.
