@@ -125,7 +125,7 @@ jobs:
           name: Gasing Nusantara v${{ steps.export.outputs.version_name }} (build ${{ steps.export.outputs.build_code }})
           body: |
             Build otomatis Android APK (16:9 Landscape) untuk **Gasing Nusantara** (`id.nufat.gasingnusantara`).
-            - 5 Model Gasing 3D + Gelanggang & Prop Nusantara orisinal hasil pahatan **Sculta**
+            - 11 Model Gasing 3D Nusantara + Gelanggang & Prop orisinal hasil pahatan **Sculta**
             - Signed dengan persistent keystore (bisa langsung **Update/Timpa** tanpa uninstall)
             - Build Code: `${{ steps.export.outputs.build_code }}`
           files: ${{ steps.export.outputs.apk_path }}

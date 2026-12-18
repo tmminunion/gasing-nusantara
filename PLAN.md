@@ -4,7 +4,7 @@ Panduan arsitektur **modular kolaboratif**, desain mekanik **Skill Combat (Seran
 
 ---
 
-## 1. Visi & Identitas Permainan (`v1.3.0`)
+## 1. Visi & Identitas Permainan (`v1.3.1`)
 - **Genre:** Simulasi & Aksi Tradisional **Gasing Nusantara 3D** berbasis **Skill Kontrol & Fisika Nyata** — bukan semata-mata stat gasing mahal, melainkan timing **⚡ SERANG**, **🛡️ BERTAHAN (Tangkis Sempurna / Perfect Parry)**, dan **🔥 JURUS PAMUNGKAS**!
 - **Semua Terbuka Gratis (Tanpa VP / Tanpa Koin):** Seluruh **11 Gasing Nusantara 3D Sculta**, 3 Paku, 3 Tali, & 5 Map Gelanggang langsung bisa dipakai dari Lobi Carousel ala *3D Ludo* & Bengkel 3D!
 - **Orientasi & Kontrol BESAR (Tombol Bulat Kaca 3D Transparan):**

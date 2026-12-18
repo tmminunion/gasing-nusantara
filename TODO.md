@@ -1,8 +1,12 @@
 # TODO — Gasing Nusantara 3D
 
-**Status Versi:** `v1.3.0 (build 105)` ✅ Rilis APK Terverifikasi (0 error, 29 MB) — Arsitektur Modular Kolaboratif (`data/` + `modules/`), Level-Up Skill Tempur (**⚡ SERANG / KRITIS**, **🛡️ BERTAHAN / TANGKIS SEMPURNA**, **🔥 JURUS**), Semua Tombol Kaca 3D Diperbesar, & 11 Gasing Sculta Terbuka Penuh!
-**Aturan Versi Patch Berikutnya:** Gunakan format patch **`1`–`99`** (`1.0.1`–`1.0.99` / `X.Y.1`–`X.Y.99`) untuk setiap update patch berikutnya (bukan loncat minor version).
+**Status Versi:** `v1.3.1` — Hotfix Lobi 3D (Carousel Map, Pilihan Mode, & Tombol **`▶ MAIN SEKARANG`** kembali tampil penuh & lega di bagian bawah layar, kamera showcase 3D diangkat pas di ruang terbuka tengah!).
+**Aturan Versi Patch Berikutnya:** Gunakan format patch **`1`–`99`** (`1.3.1`–`1.3.99`, atau `1.0.1`–`1.0.99`) untuk setiap update patch berikutnya (bukan loncat minor version).
 **Mesin Aset 3D:** **Sculta MCP** (15 aset `.glb` di `assets/models/` + studio preview di `assets/previews/`).
+
+## Fase 1.7.1 — Hotfix Tata Letak Lobi 3D (`v1.3.1`)
+- [x] Perbaiki anchor `bot_holder` di `scripts/Main.gd` (sebelumnya `PRESET_BOTTOM_WIDE` saat kosong membuat Carousel Map, Pilihan Mode, & Tombol `MAIN SEKARANG` melorot keluar bawah layar `y > 720`!)
+- [x] Atur ulang tinggi kartu Map Carousel & bingkai kamera `CamMode.LOBBY` di `ArenaWorld.gd` agar Gasing 3D berputar tepat di ruang terbuka tengah atas tanpa tertutup kartu map
 
 ## Fase 1.7 — Arsitektur Modular Tim + Skill Combat + Tombol Besar (`v1.3.0`)
 - [x] Pecah proyek menjadi arsitektur modular kolaboratif: `data/*.json` + 8 modul fitur di `modules/` (`catalog`, `persistence`, `audio`, `physics`, `combat`, `world`, `ui`, `match`)

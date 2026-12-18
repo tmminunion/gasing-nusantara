@@ -202,8 +202,8 @@ func _process(delta: float) -> void:
 	match cam_mode:
 		CamMode.LOBBY:
 			_orbit_angle += unscaled_dt * 0.24
-			_desired_pos = Vector3(sin(_orbit_angle) * 3.05, 1.82, cos(_orbit_angle) * 3.05)
-			_desired_target = Vector3(0.0, 0.56, 0.0)
+			_desired_pos = Vector3(sin(_orbit_angle) * 3.20, 1.66, cos(_orbit_angle) * 3.20)
+			_desired_target = Vector3(0.0, 0.18, 0.0)
 		CamMode.BENGKEL:
 			_desired_pos = Vector3(0.76, 1.50, 2.85)
 			_desired_target = Vector3(0.76, 0.52, 0.0)

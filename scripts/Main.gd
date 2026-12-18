@@ -53,10 +53,10 @@ func _build_lobby_ui() -> void:
 	top_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(Color(0.11, 0.08, 0.06, 0.88), UiTheme.COL_BRASS, 18, 2))
 	top_panel.anchor_left = 0.0
 	top_panel.anchor_right = 1.0
-	top_panel.offset_left = 20.0
-	top_panel.offset_top = 14.0
-	top_panel.offset_right = -20.0
-	top_panel.offset_bottom = 92.0
+	top_panel.offset_left = 18.0
+	top_panel.offset_top = 12.0
+	top_panel.offset_right = -18.0
+	top_panel.offset_bottom = 86.0
 	lobby_root.add_child(top_panel)
 
 	var th := HBoxContainer.new()
@@ -149,32 +149,39 @@ func _build_lobby_ui() -> void:
 	)
 	right_tools.add_child(_bgm_btn)
 
-	# 2. AREA BAWAH TENGAH — CAROUSEL PILIH MAP GAYA 3D LUDO (Biarkan Gasing 3D di tengah atas tampil lega!)
+	# 2. AREA BAWAH TENGAH — CAROUSEL PILIH MAP + DOCK MAIN SEKARANG (Full remaining rect + ALIGNMENT_END agar 100% tampil di layar!)
 	var bot_holder := MarginContainer.new()
-	bot_holder.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bot_holder.anchor_left = 0.0
+	bot_holder.anchor_right = 1.0
+	bot_holder.anchor_top = 0.0
+	bot_holder.anchor_bottom = 1.0
+	bot_holder.offset_left = 0.0
+	bot_holder.offset_right = 0.0
+	bot_holder.offset_top = 90.0
+	bot_holder.offset_bottom = 0.0
 	bot_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bot_holder.add_theme_constant_override("margin_left", 24)
-	bot_holder.add_theme_constant_override("margin_right", 24)
-	bot_holder.add_theme_constant_override("margin_bottom", 14)
+	bot_holder.add_theme_constant_override("margin_left", 20)
+	bot_holder.add_theme_constant_override("margin_right", 20)
+	bot_holder.add_theme_constant_override("margin_bottom", 12)
 	lobby_root.add_child(bot_holder)
 
 	var bot_vb := VBoxContainer.new()
 	bot_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bot_vb.alignment = BoxContainer.ALIGNMENT_END
-	bot_vb.add_theme_constant_override("separation", 10)
+	bot_vb.add_theme_constant_override("separation", 8)
 	bot_holder.add_child(bot_vb)
 
 	# Baris Carousel Kartu Map + Panah Kiri/Kanan (Gaya 3D Ludo)
 	var car_shell := HBoxContainer.new()
 	car_shell.alignment = BoxContainer.ALIGNMENT_CENTER
 	car_shell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	car_shell.add_theme_constant_override("separation", 14)
+	car_shell.add_theme_constant_override("separation", 12)
 	bot_vb.add_child(car_shell)
 
 	var btn_prev_map := Button.new()
 	btn_prev_map.text = "◀"
-	btn_prev_map.custom_minimum_size = Vector2(60, 128)
-	UiTheme.style_button(btn_prev_map, Color(0.16, 0.12, 0.09, 0.90), UiTheme.COL_BRASS, 16, 26)
+	btn_prev_map.custom_minimum_size = Vector2(56, 122)
+	UiTheme.style_button(btn_prev_map, Color(0.16, 0.12, 0.09, 0.92), UiTheme.COL_BRASS, 16, 26)
 	btn_prev_map.pressed.connect(func() -> void:
 		SfxManager.play_ui_click()
 		_select_map((selected_stage_idx - 1 + GasingCatalog.STAGES.size()) % GasingCatalog.STAGES.size())
@@ -183,13 +190,13 @@ func _build_lobby_ui() -> void:
 
 	_carousel_row = HBoxContainer.new()
 	_carousel_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_carousel_row.add_theme_constant_override("separation", 14)
+	_carousel_row.add_theme_constant_override("separation", 12)
 	car_shell.add_child(_carousel_row)
 
 	var btn_next_map := Button.new()
 	btn_next_map.text = "▶"
-	btn_next_map.custom_minimum_size = Vector2(60, 128)
-	UiTheme.style_button(btn_next_map, Color(0.16, 0.12, 0.09, 0.90), UiTheme.COL_BRASS, 16, 26)
+	btn_next_map.custom_minimum_size = Vector2(56, 122)
+	UiTheme.style_button(btn_next_map, Color(0.16, 0.12, 0.09, 0.92), UiTheme.COL_BRASS, 16, 26)
 	btn_next_map.pressed.connect(func() -> void:
 		SfxManager.play_ui_click()
 		_select_map((selected_stage_idx + 1) % GasingCatalog.STAGES.size())
@@ -205,7 +212,7 @@ func _build_lobby_ui() -> void:
 	# 3. DOCK AKSI BAWAH: Pill Pilih Mode + Tombol MAIN SEKARANG Besar
 	var dock_panel := PanelContainer.new()
 	dock_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	dock_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(Color(0.11, 0.08, 0.06, 0.90), UiTheme.COL_BRASS_DIM, 18, 2))
+	dock_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(Color(0.11, 0.08, 0.06, 0.92), UiTheme.COL_BRASS, 18, 2))
 	bot_vb.add_child(dock_panel)
 
 	var dock_row := HBoxContainer.new()
@@ -223,7 +230,7 @@ func _build_lobby_ui() -> void:
 		var m_val: MatchController.Mode = md["mode"]
 		var mb := Button.new()
 		mb.text = String(md["label"])
-		mb.custom_minimum_size = Vector2(210, 58)
+		mb.custom_minimum_size = Vector2(198, 56)
 		mb.pressed.connect(func() -> void:
 			SfxManager.play_ui_click()
 			selected_mode = m_val
@@ -233,9 +240,9 @@ func _build_lobby_ui() -> void:
 		_mode_btns.append(mb)
 
 	_play_btn = Button.new()
-	_play_btn.text = "MAIN SEKARANG ▶"
-	_play_btn.custom_minimum_size = Vector2(290, 64)
-	UiTheme.style_button(_play_btn, UiTheme.COL_EMERALD, Color.WHITE, 16, 22)
+	_play_btn.text = "▶  MAIN SEKARANG"
+	_play_btn.custom_minimum_size = Vector2(288, 62)
+	UiTheme.style_button(_play_btn, Color(0.10, 0.68, 0.40, 1.0), Color.WHITE, 16, 22)
 	_play_btn.pressed.connect(func() -> void:
 		SfxManager.play_ui_click()
 		_launch_match(selected_mode)
@@ -302,8 +309,8 @@ func _map_accent(idx: int) -> Color:
 
 
 func _refresh_lobby_data() -> void:
-	_stats_lbl.text = "%d Menang  •  %d Tangkis  •  Uri %.1f dtk" % [
-		SaveData.wins_total, SaveData.parries_total, SaveData.best_uri_sec
+	_stats_lbl.text = "%d Menang • %d Tangkis" % [
+		SaveData.wins_total, SaveData.parries_total
 	]
 
 	_sfx_btn.text = "SFX ON" if SaveData.sfx_enabled else "SFX OFF"
@@ -345,7 +352,7 @@ func _refresh_lobby_data() -> void:
 		var acc: Color = _map_accent(m_idx)
 
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(360, 162) if is_center else Vector2(268, 136)
+		card.custom_minimum_size = Vector2(360, 148) if is_center else Vector2(252, 124)
 		card.size_flags_vertical = Control.SIZE_SHRINK_END
 		var bg_c: Color = Color(0.15, 0.10, 0.08, 0.95) if is_center else Color(0.11, 0.08, 0.07, 0.78)
 		var bd_c: Color = acc if is_center else Color(acc.r, acc.g, acc.b, 0.42)
