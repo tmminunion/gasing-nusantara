@@ -6,9 +6,13 @@ Panduan arsitektur, desain mekanik, **pipeline pemodelan 3D dengan Sculta**, dan
 
 ## 1. Visi & Identitas Permainan
 - **Genre:** Simulasi & Aksi Tradisional **Gasing Pangkah & Adu Uri 3D** khas Nusantara.
-- **Orientasi & Kontrol:** **Landscape 16:9 (`1280×720`, `orientation=4`)** dengan kontrol 2 tangan yang lega:
-  - **Kiri / Sentuh Langsung Gelanggang 3D:** Geser reticle bidikan langsung ke atas tanah liat (`screen_to_arena_xz`), atur **Kurva Lemparan (`↶ / ↷`)**, dan tombol bantu **Kunci Target**.
-  - **Kanan:** Tombol tahan-lepas **Tarik Tali & Lecut** (atau tombol `Space` di PC) dengan **Tension Gauge + Zona Emas (*Sweet-Spot*)** untuk **Lecutan Sempurna (+8% RPM puncak & akurasi presisi)**.
+- **Orientasi & Kontrol:** **Landscape 16:9+ (`1280×720` expand responsif 20:9, `orientation=4`)** dengan UI **Tombol Bulat Kaca 3D Transparan** (gaya *The Cup Tip / 3D Ludo* di `scripts/ui/GasingHudControls.gd`) + **Bar Kekuatan Full-Height** di sisi kanan layar:
+  - **Kiri Bawah:** **Virtual Joystick Kaca 3D Transparan** (geser reticle saat Lempar Bareng, atau *lean-steer* gasing di lereng kerucut saat Duel!) + sentuh langsung arena.
+  - **Kanan (Full-Height):** **Tabung Bar Kekuatan Vertikal Full-Height** dengan **★ Zona Emas (*Sweet-Spot*)** (berubah menjadi pilar RPM real-time saat duel!).
+  - **Klaster Tombol Bulat Kaca 3D Transparan (Kanan):** Tombol utama besar (**LECUT!** → berubah jadi **⚡ SERBU PANGKAH!** saat duel), **KURVA / 🛡️ IMBANG**, **TENGAH / ⏩ 2×**, & **✕ KELUAR**.
+- **Aturan Main `v1.1.0` — Arena Mangkok Kerucut + Adu Lempar Bareng:**
+  - **Arena Mangkok Kerucut Cekung (`y(r) = 0.085·r + 0.025·r²`):** Gravitasi lereng menarik kedua gasing menukik ke pusat bentrok sehingga pasti bertemu & beradu berulang-ulang (*CLASH → CLIMB → DIVE → CLASH!*).
+  - **Adu Lempar Bareng Berbatas Waktu (`4.5 detik`):** Kedua pihak melempar bersamaan dengan bergantian peran **⚔️ PENYERANG (+15% Pangkah)** vs **🛡️ PENAHAN (+15% Stabil)**. Siapa yang **telat melempar melewati batas waktu** langsung terkena **penalti skor (`+1` untuk lawan)**!
 - **Nuansa Visual:** Kayu jati, nangka, merbau, ulin, eboni, kuningan/perunggu, tanah liat bergaris kapur putih & kuning, tiang **Soko Guru Pendopo**, dan **Gapura Candi Bentar**.
 
 ---
@@ -24,7 +28,7 @@ Panduan arsitektur, desain mekanik, **pipeline pemodelan 3D dengan Sculta**, dan
    - Saat diekspor ke `.glb`, Sculta otomatis mengonversi ke standar glTF **`+Y` tegak** (bidang lantai `XZ`) — langsung cocok dengan Godot 4 tanpa perlu rotasi tambahan!
 4. **Kontrak Titik Pivot (`z = 0.0` → `y = 0.0`):**
    - **Gasing:** Ujung bawah **paku (`paku`) wajib menyentuh `z = 0.0`**, sumbu simetri di `(0, 0)`, tinggi total `0.85m – 1.28m`, radius maksimum `0.45m – 0.64m`. Dengan begitu `TiltPivot` di Godot dapat oleng & rebah langsung berporos pada ujung paku.
-   - **Arena Gelanggang:** Permukaan atas tanah liat wajib datar persis di `z = 0.0` (lingkaran Pasang `r = 2.05m`, garis Ring-Out `r = 4.80m`, bingkai kayu `r = 5.52m – 6.26m`).
+   - **Arena Gelanggang Mangkok Kerucut:** Permukaan cekung mengikuti rumus persis `z(r) = 0.085*r + 0.025*r^2` (pusat bentrok terendah `z = 0.0` di `r = 0`, lingkaran kuning `r = 2.05` di `z = 0.279`, batas Ring-Out `r = 4.80` di `z = 0.984`, bibir bingkai kayu naik ke `z = 1.52`). Rumus ini identik 100% dengan `GasingBody.bowl_y(r)` di Godot!
    - **Prop Lingkungan:** Alas dasar prop wajib bertumpu di `z = 0.0`.
 5. **Aksen Radial Wajib pada Gasing (Keterbacaan RPM):**
    - Karena gasing berputar cepat pada sumbu `+Y`, **setiap gasing wajib memiliki ornamen radial asimetris/berpola** (pin kuningan, rusuk perunggu, jari kipas kayu gelap, paku keling simpai, atau gigi surya `gear`) agar kecepatan putaran (*strobe* RPM) dan perlambatan oleng terbaca jelas secara visual.
@@ -43,7 +47,7 @@ Panduan arsitektur, desain mekanik, **pipeline pemodelan 3D dengan Sculta**, dan
 | `gasing_piring.glb` | `revolve` cakram (`r=0.63`) + `torus` gading + 8× `box` kipas | Kayu jati madu, cincin kuningan luar, paku baja krom runcing | **Gasing Piring Leper** (Kepri & Natuna) — *Raja Adu Uri* |
 | `gasing_berembang.glb` | `revolve` bertingkat + 2× `torus` perunggu + `pipe` + 6× `box` | Kayu ulin gelap, cincin perunggu ganda, lilit tenun merah | **Begasing Sasak** (Lombok NTB) — *Anti-Oleng / Defense* |
 | `gasing_pusaka.glb` | `revolve` + `gear(16)` surya + 2× `torus` + 8× `box` + mahkota | Kayu eboni kilap, merah keraton, ring surya emas 16-gigi | **Pusaka Surya Majapahit** — *Legendaris* |
-| `arena_gelanggang.glb` | `cyl` + `pipe` kapur + `revolve` bingkai + 12× `torus` + 8× lentera | Tanah liat, kapur kuning/putih, bambu-rotan, batu andesit, lentera emissive | **Gelanggang Tanah Liat Nusantara** (`y = 0.0`) |
+| `arena_gelanggang.glb` | `revolve` mangkok kerucut + 3 `torus` kapur + bingkai kayu + 8 lentera | Tanah liat cekung (`z=0.085r+0.025r²`), pusat emas, 3 ring kedalaman | **Gelanggang Mangkok Kerucut Nusantara** |
 | `prop_candi_gate.glb` | `union` berundak `box` + `bevel` alas + `cone` puncak emas | Bata merah Majapahit, batu candi, puncak emas | **Gapura Candi Bentar** (landmark latar belakang) |
 | `prop_pendopo_pillar.glb` | `revolve` umpak + `cyl` tiang + 2× `torus` + `box` mahkota | Batu umpak, kayu jati tua, cincin kuningan | **Tiang Soko Guru Pendopo** (4 pilar pengapit) |
 | `prop_target_bambu.glb` | `revolve` ruas bambu + `pipe` kain merah + `torus` rotan | Bambu hijau, pita kain merah, ikat rotan | **Target Bambu Pangkah** (mode Latihan Pangkah) |
@@ -63,7 +67,7 @@ Preview 4-view studio Sculta tersimpan di `assets/previews/*.png`.
 - `scripts/arena/ArenaVfx.gd`: Partikel 3D ringan GL Compatibility (percikan api besi pangkah, debu tanah liat, gelombang kejut, tali lecut 3D, proyeksi parabola bidikan).
 - `scripts/arena/TargetBambu.gd`: Fisika jatuh target bambu untuk mode **Latihan Pangkah**.
 - `scripts/arena/MatchController.gd`: Controller 3 mode permainan (**Pangkah Tradisional Bo3**, **Adu Uri**, **Latihan Pangkah**), HUD RPM duel, kontrol 2 tangan Landscape, micro slow-mo `0.24x` saat **PANGKAH TELAK**, & tombol `⏩ 2×` saat Adu Uri tenang.
-- `scripts/ui/UiTheme.gd` & `scripts/ui/BengkelOverlay.gd`: Tema kayu jati-kuningan & Bengkel Gasing 3D real-time.
+- `scripts/ui/UiTheme.gd`, `scripts/ui/GasingHudControls.gd`, & `scripts/ui/BengkelOverlay.gd`: Tema kayu jati-kuningan, **Tombol Bulat Kaca 3D Transparan + Full-Height Right Power Bar + Virtual Joystick Kaca 3D**, & Bengkel Gasing 3D real-time.
 - `export_presets.cfg`, `tools/check_gd.py`, & `.github/workflows/build-apk.yml`: Pipeline CI/CD otomatis di `https://github.com/tmminunion/gasing-nusantara` (cek `gdtoolkit`, export Android APK `arm64-v8a` dengan persistent keystore `~/.gasingnusantara-keys/debug.keystore`, publish GitHub Release, & kirim notifikasi Direct APK ke Telegram).
 
 ---

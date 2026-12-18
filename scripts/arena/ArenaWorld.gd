@@ -189,10 +189,15 @@ func screen_to_arena_xz(screen_pos: Vector2) -> Dictionary:
 	var dir: Vector3 = camera.project_ray_normal(screen_pos)
 	if absf(dir.y) < 0.001:
 		return {"hit": false, "xz": Vector2.ZERO}
-	var t: float = -origin.y / dir.y
-	if t <= 0.0:
-		return {"hit": false, "xz": Vector2.ZERO}
-	var p: Vector3 = origin + dir * t
+	# Iterative ray intersection against concave cone surface y = bowl_y(r)
+	var target_y: float = 0.25
+	var p: Vector3 = Vector3.ZERO
+	for _it in range(4):
+		var t: float = (target_y - origin.y) / dir.y
+		if t <= 0.0:
+			return {"hit": false, "xz": Vector2.ZERO}
+		p = origin + dir * t
+		target_y = GasingBody.bowl_y(Vector2(p.x, p.z).length())
 	return {"hit": true, "xz": Vector2(p.x, p.z)}
 
 
@@ -207,18 +212,18 @@ func _process(delta: float) -> void:
 			_desired_pos = Vector3(0.76, 1.50, 2.85)
 			_desired_target = Vector3(0.76, 0.52, 0.0)
 		CamMode.AIM:
-			_desired_pos = Vector3(0.0, 6.9, 8.8)
-			_desired_target = Vector3(0.0, 0.15, -0.45)
+			_desired_pos = Vector3(0.0, 8.2, 9.6)
+			_desired_target = Vector3(0.0, 0.35, -0.35)
 		CamMode.ACTION:
-			var fx: float = clampf(_action_focus.x * 0.35, -1.6, 1.6)
-			var fz: float = clampf(_action_focus.z * 0.35, -1.6, 1.6)
-			_desired_pos = Vector3(fx, 6.2, 7.6 + fz * 0.45)
-			_desired_target = Vector3(fx * 0.65, 0.30, fz * 0.65)
+			var fx: float = clampf(_action_focus.x * 0.30, -1.5, 1.5)
+			var fz: float = clampf(_action_focus.z * 0.30, -1.5, 1.5)
+			_desired_pos = Vector3(fx, 7.6, 8.8 + fz * 0.40)
+			_desired_target = Vector3(fx * 0.55, 0.45, fz * 0.55)
 		CamMode.URI_ORBIT:
-			_orbit_angle += unscaled_dt * 0.38
-			var r: float = 5.4
-			_desired_pos = Vector3(_action_focus.x + sin(_orbit_angle) * r, 3.6, _action_focus.z + cos(_orbit_angle) * r)
-			_desired_target = Vector3(_action_focus.x, 0.45, _action_focus.z)
+			_orbit_angle += unscaled_dt * 0.36
+			var r: float = 6.4
+			_desired_pos = Vector3(_action_focus.x + sin(_orbit_angle) * r, 4.9, _action_focus.z + cos(_orbit_angle) * r)
+			_desired_target = Vector3(_action_focus.x, 0.50, _action_focus.z)
 
 	var k: float = clampf(unscaled_dt * 5.2, 0.0, 1.0)
 	_cam_pos = _cam_pos.lerp(_desired_pos, k)

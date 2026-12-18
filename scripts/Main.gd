@@ -45,11 +45,15 @@ func _build_lobby_ui() -> void:
 	lobby_root.mouse_filter = Control.MOUSE_FILTER_PASS
 	ui_layer.add_child(lobby_root)
 
-	# Top Bar: Title + Stats + Coins + Audio Toggles
+	# Top Bar: Title + Stats + Coins + Audio Toggles (edge-to-edge responsive!)
 	var top_panel := PanelContainer.new()
 	top_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(UiTheme.COL_TEAK_DARK, UiTheme.COL_BRASS_DIM, 16, 2))
-	top_panel.position = Vector2(22, 16)
-	top_panel.size = Vector2(1236, 66)
+	top_panel.anchor_left = 0.0
+	top_panel.anchor_right = 1.0
+	top_panel.offset_left = 22.0
+	top_panel.offset_top = 16.0
+	top_panel.offset_right = -22.0
+	top_panel.offset_bottom = 82.0
 	lobby_root.add_child(top_panel)
 
 	var th := HBoxContainer.new()
@@ -105,7 +109,7 @@ func _build_lobby_ui() -> void:
 	lv.add_child(UiTheme.make_label("PILIH MODE PERMAINAN", 15, UiTheme.COL_BRASS))
 
 	var btn_pangkah := Button.new()
-	btn_pangkah.text = "⚔️  PANGKAH TRADISIONAL (Bo3)"
+	btn_pangkah.text = "⚔️  ADU LEMPAR BARENG (Skor 3)"
 	btn_pangkah.custom_minimum_size = Vector2(0, 62)
 	UiTheme.style_button(btn_pangkah, UiTheme.COL_AMBER, Color.WHITE, 14, 18)
 	btn_pangkah.pressed.connect(func() -> void:
@@ -151,11 +155,17 @@ func _build_lobby_ui() -> void:
 	_equipped_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lv.add_child(_equipped_lbl)
 
-	# Right Column: 5 Gelanggang Daerah Nusantara Picker
+	# Right Column: 5 Gelanggang Daerah Nusantara Picker (anchored right edge!)
 	var right_panel := PanelContainer.new()
 	right_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(UiTheme.COL_TEAK_DARK, UiTheme.COL_BRASS_DIM, 18, 2))
-	right_panel.position = Vector2(830, 102)
-	right_panel.size = Vector2(428, 596)
+	right_panel.anchor_left = 1.0
+	right_panel.anchor_right = 1.0
+	right_panel.anchor_top = 0.0
+	right_panel.anchor_bottom = 1.0
+	right_panel.offset_left = -450.0
+	right_panel.offset_right = -22.0
+	right_panel.offset_top = 102.0
+	right_panel.offset_bottom = -22.0
 	lobby_root.add_child(right_panel)
 
 	var rv := VBoxContainer.new()
@@ -307,8 +317,14 @@ func _show_result_modal(summary: Dictionary) -> void:
 		22,
 		3
 	))
-	card.position = Vector2(340, 170)
-	card.size = Vector2(600, 380)
+	card.anchor_left = 0.5
+	card.anchor_right = 0.5
+	card.anchor_top = 0.5
+	card.anchor_bottom = 0.5
+	card.offset_left = -300.0
+	card.offset_right = 300.0
+	card.offset_top = -190.0
+	card.offset_bottom = 190.0
 	result_modal.add_child(card)
 
 	var cv := VBoxContainer.new()

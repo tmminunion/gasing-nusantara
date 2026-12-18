@@ -68,6 +68,18 @@ func play_defeat() -> void:
 	_play("defeat", -5.0, 1.0)
 
 
+func play_tick(urgent: bool = false) -> void:
+	_play("tick_urgent" if urgent else "tick", -6.0, 1.0)
+
+
+func play_timeout_penalty() -> void:
+	_play("buzzer", -3.0, 1.0)
+
+
+func play_serbu_dash() -> void:
+	_play("serbu", -3.5, randf_range(0.95, 1.08))
+
+
 func _build_all_sfx() -> void:
 	_streams["click"] = _gen_tone_burst(0.055, 620.0, 880.0, 0.45)
 	_streams["whip"] = _gen_whip(0.24, false)
@@ -80,6 +92,10 @@ func _build_all_sfx() -> void:
 	_streams["perfect"] = _gen_melody([523.25, 659.25, 783.99, 1046.5], 0.085)
 	_streams["victory"] = _gen_melody([392.0, 440.0, 523.25, 659.25, 783.99], 0.115)
 	_streams["defeat"] = _gen_melody([440.0, 392.0, 329.63, 261.63], 0.14)
+	_streams["tick"] = _gen_tone_burst(0.05, 740.0, 740.0, 0.35)
+	_streams["tick_urgent"] = _gen_tone_burst(0.08, 1080.0, 880.0, 0.58)
+	_streams["buzzer"] = _gen_melody([220.0, 185.0, 146.83], 0.13)
+	_streams["serbu"] = _gen_tone_burst(0.18, 280.0, 1180.0, 0.65)
 
 
 func _pack_wav(samples: PackedFloat32Array) -> AudioStreamWAV:

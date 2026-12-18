@@ -13,7 +13,7 @@ var pivot: Node3D
 
 
 func setup(pos_xz: Vector2) -> void:
-	position = Vector3(pos_xz.x, 0.0, pos_xz.y)
+	position = Vector3(pos_xz.x, GasingBody.bowl_y(pos_xz.length()), pos_xz.y)
 	standing = true
 	vel = Vector2.ZERO
 	fall_angle = 0.0
@@ -65,6 +65,6 @@ func step_physics(dt: float) -> void:
 	if p.length() > 5.2:
 		p = p.normalized() * 5.2
 		vel *= -0.25
-	position = Vector3(p.x, sin(fall_angle) * 0.22, p.y)
+	position = Vector3(p.x, GasingBody.bowl_y(p.length()) + sin(fall_angle) * 0.22, p.y)
 	if pivot != null and fall_axis.length_squared() > 0.01:
 		pivot.transform.basis = Basis(fall_axis, fall_angle)

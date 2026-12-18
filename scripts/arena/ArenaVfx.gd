@@ -126,7 +126,8 @@ func set_aim_visible(vis: bool) -> void:
 func update_aim(start_pos: Vector3, target_xz: Vector2, is_pangkah: bool, curve_bias: float, locked_on_target: bool) -> void:
 	if _aim_root == null or not _aim_root.visible:
 		return
-	var end_pos := Vector3(target_xz.x, 0.03, target_xz.y)
+	var land_y: float = GasingBody.bowl_y(target_xz.length())
+	var end_pos := Vector3(target_xz.x, land_y + 0.04, target_xz.y)
 	_aim_ring.position = end_pos
 	_aim_dot.position = end_pos
 	var pulse: float = 1.0 + sin(Time.get_ticks_msec() * 0.011) * (0.12 if locked_on_target else 0.06)
@@ -138,10 +139,10 @@ func update_aim(start_pos: Vector3, target_xz: Vector2, is_pangkah: bool, curve_
 		rm.albedo_color = col
 		rm.emission = col
 
-	var arc_h: float = 2.65 if is_pangkah else 2.25
+	var arc_h: float = 2.60 if is_pangkah else 2.25
 	var flat := Vector2(end_pos.x - start_pos.x, end_pos.z - start_pos.z)
 	var dir_n: Vector2 = flat.normalized() if flat.length() > 0.05 else Vector2(0.0, -1.0)
-	var perp := Vector2(-dir_n.y, dir_n.x) * (curve_bias * 1.45)
+	var perp := Vector2(-dir_n.y, dir_n.x) * (curve_bias * 1.40)
 
 	var count: int = _arc_dots.size()
 	for i in range(count):
@@ -149,7 +150,10 @@ func update_aim(start_pos: Vector3, target_xz: Vector2, is_pangkah: bool, curve_
 		var lp: Vector3 = start_pos.lerp(end_pos, t)
 		var ay: float = 4.0 * arc_h * t * (1.0 - t)
 		var cw: float = sin(t * PI)
-		_arc_dots[i].position = Vector3(lp.x + perp.x * cw, maxf(0.05, lp.y + ay), lp.z + perp.y * cw)
+		var bx: float = lp.x + perp.x * cw
+		var bz: float = lp.z + perp.y * cw
+		var fy: float = GasingBody.bowl_y(Vector2(bx, bz).length())
+		_arc_dots[i].position = Vector3(bx, maxf(fy + 0.08, lp.y + ay), bz)
 		var sc: float = lerpf(0.65, 1.15, sin(t * PI))
 		_arc_dots[i].scale = Vector3(sc, sc, sc)
 
@@ -238,7 +242,7 @@ func spawn_shockwave(pos: Vector3, col: Color, max_radius: float = 2.2) -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mi.material_override = m
-	mi.position = Vector3(pos.x, 0.06, pos.z)
+	mi.position = Vector3(pos.x, GasingBody.bowl_y(Vector2(pos.x, pos.z).length()) + 0.07, pos.z)
 	mi.scale = Vector3(0.25, 0.25, 0.25)
 	add_child(mi)
 	_rings.append({

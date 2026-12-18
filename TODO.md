@@ -1,7 +1,14 @@
 # TODO — Gasing Nusantara 3D
 
-**Status Versi:** `v1.0.0` (`build 101`) — Public GitHub `tmminunion/gasing-nusantara` • Android APK 28.0 MB terbit & terkirim via Telegram!
+**Status Versi:** `v1.1.0` — Arena Mangkok Kerucut Sculta + Adu Lempar Bareng (Penalti Telat Skor) + Full-Height Right Power Bar + Tombol Bulat 3D Kaca Transparan (ala *The Cup Tip / 3D Ludo*)!
 **Mesin Aset 3D:** **Sculta MCP** (seluruh model `.glb` di `assets/models/` + studio preview 4-view di `assets/previews/`).
+
+## Fase 1.5 — Arena Mangkok Kerucut, Lempar Bareng & UI Kaca 3D Transparan (`v1.1.0`)
+- [x] Pahat ulang `arena_gelanggang.glb` v2 via **Sculta MCP** menjadi **Arena Mangkok Kerucut Cekung** (`z(r) = 0.085·r + 0.025·r²`) dengan pusat bentrok emas & 3 cincin kedalaman
+- [x] Sinkronkan fisika kerucut (`GasingBody.bowl_y` & `bowl_slope`), gravitasi lereng menuju tengah, raycast mangkok cekung (`ArenaWorld.screen_to_arena_xz`), & pantulan bentrok beruntun
+- [x] Rombak gameplay ke **Adu Lempar Bareng Berbatas Waktu (`4.5 detik`)** + bergantian peran (**⚔️ Penyerang** vs **🛡️ Penahan**) + **Penalti Skor +1** untuk pihak yang telat melempar
+- [x] Tambahkan kontrol duel aktif di mangkok: **Lean Steer** (Joystick kiri), **⚡ SERBU PANGKAH** (dash serang), & **🛡️ IMBANG** (anti-oleng)
+- [x] Bangun `scripts/ui/GasingHudControls.gd`: **Bar Kekuatan Full-Height** vertikal di sisi kanan layar + **Tombol Bulat Kaca 3D Transparan** & **Virtual Joystick Kaca 3D** (gaya *The Cup Tip / 3D Ludo*), responsif 16:9 hingga 20:9 Android
 
 ## Fase 1 — Fondasi, Aset 3D Sculta, Gameplay Inti & CI/CD Android (`v1.0.0` b101)
 - [x] Pahat 5 model Gasing Nusantara autentik (`.glb` + preview 4-view `.png`) dengan **Sculta MCP**:

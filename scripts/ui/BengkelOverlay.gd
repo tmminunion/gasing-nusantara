@@ -58,8 +58,12 @@ func _build_ui() -> void:
 	# Bottom-left Current Stats Card (under 3D live rotating Gasing on left side of screen!)
 	var stats_panel := PanelContainer.new()
 	stats_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(UiTheme.COL_TEAK_DARK, UiTheme.COL_BRASS_DIM, 16, 2))
-	stats_panel.position = Vector2(24, 466)
-	stats_panel.size = Vector2(560, 230)
+	stats_panel.anchor_top = 1.0
+	stats_panel.anchor_bottom = 1.0
+	stats_panel.offset_left = 24.0
+	stats_panel.offset_right = 584.0
+	stats_panel.offset_top = -252.0
+	stats_panel.offset_bottom = -22.0
 	add_child(stats_panel)
 
 	var sv := VBoxContainer.new()
@@ -102,11 +106,17 @@ func _build_ui() -> void:
 	_rpm_label = UiTheme.make_label("Putaran Puncak: 3100 RPM", 15, UiTheme.COL_BRASS)
 	sv.add_child(_rpm_label)
 
-	# Right Side Selection Drawer (640px wide, clean scrollable cards)
+	# Right Side Selection Drawer (anchored right edge for wide Android screens!)
 	var right_panel := PanelContainer.new()
 	right_panel.add_theme_stylebox_override("panel", UiTheme.make_panel(UiTheme.COL_TEAK_DARK, UiTheme.COL_BRASS, 18, 2))
-	right_panel.position = Vector2(616, 18)
-	right_panel.size = Vector2(640, 678)
+	right_panel.anchor_left = 1.0
+	right_panel.anchor_right = 1.0
+	right_panel.anchor_top = 0.0
+	right_panel.anchor_bottom = 1.0
+	right_panel.offset_left = -660.0
+	right_panel.offset_right = -20.0
+	right_panel.offset_top = 18.0
+	right_panel.offset_bottom = -20.0
 	add_child(right_panel)
 
 	var rv := VBoxContainer.new()
