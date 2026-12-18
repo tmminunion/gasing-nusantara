@@ -43,5 +43,6 @@ Proyek **Gasing Nusantara 3D** dirancang dengan **Arsitektur Modular Berbasis Fi
    python3 tools/check_gd.py
    ```
    Validator akan mengecek **seluruh skrip GDScript (`scripts/` + `modules/`)** sekaligus **semua `data/*.json` dan keberadaan file `.glb`**.
-3. Merge ke `main` → `.github/workflows/build-apk.yml` otomatis membangun APK Android `arm64-v8a`, menerbitkan GitHub Release, dan mengirim link APK ke Telegram!
-4. Commit khusus dokumentasi (`.md`) wajib menambahkan `[skip ci]` di pesan commit.
+3. **Aturan Versi Patch (`project.godot`):** Gunakan penomoran patch **`1`–`99`** (pola `1.0.1`–`1.0.99` / `X.Y.1`–`X.Y.99`) untuk setiap update patch tanpa melompatkan angka minor secara sembarangan (`versionCode` otomatis naik `100 + github.run_number`).
+4. Merge ke `main` → `.github/workflows/build-apk.yml` otomatis membangun APK Android `arm64-v8a`, menerbitkan GitHub Release, dan mengirim link APK ke Telegram!
+5. Commit khusus dokumentasi (`.md`) wajib menambahkan `[skip ci]` di pesan commit.

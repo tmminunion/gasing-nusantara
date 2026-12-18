@@ -20,7 +20,8 @@
   - Gunakan `const NAMA: Array = [...]` (jangan `const NAMA: Array[Dictionary] = [...]`).
   - Selalu reset `Engine.time_scale = 1.0` dan `SfxManager.stop_spin_hum()` saat keluar dari `MatchController`.
   - Validasi semua file `.gd` + `data/*.json` + `.glb` dengan `python3 tools/check_gd.py` sebelum commit/push!
-- **CI/CD & Build:**
+- **CI/CD, Build & Aturan Versi Patch:**
+  - **Aturan Versi Patch (Wajib):** Untuk setiap update patch/fitur bertahap, gunakan inkremen **digit patch `1`–`99`** (pola `1.0.1`–`1.0.99` atau `X.Y.1`–`X.Y.99`, jangan loncat minor version tiap update kecil). `versionCode` Android tetap auto-increment (`100 + github.run_number`) sehingga APK selalu bisa langsung timpa/update.
   - Push ke branch `main` di `tmminunion/gasing-nusantara` otomatis memicu `.github/workflows/build-apk.yml` (export APK `arm64-v8a` + GitHub Release + kirim Telegram).
   - Untuk commit khusus dokumentasi (`.md`), sertakan `[skip ci]` pada pesan commit.
 - **Dokumentasi:** Perbarui `PLAN.md` dan `TODO.md` setiap kali menambah fitur, model Sculta baru, atau mengubah modul.

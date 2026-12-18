@@ -60,6 +60,7 @@ gasing-nusantara/
 ## 4. Kontrak Antar-Komponen
 - **Koordinat Arena:** `ConeSurface.bowl_y(r) = 0.085*r + 0.025*r^2` (pusat `r=0`, dinding bumper kayu `r=5.34`, tanpa Ring-Out).
 - **Ekspor Android (`export_presets.cfg`):** Wajib memuat `include_filter="assets/*, assets/models/*, data/*, *.json"` agar seluruh JSON data terbungkus di APK.
+- **Aturan Versi Patch & CI/CD:** Update patch berikutnya memakai inkremen digit patch **`1`–`99`** (pola `1.0.1`–`1.0.99` / `X.Y.1`–`X.Y.99`) di `project.godot`, sementara `versionCode` tetap auto-increment (`100 + github.run_number`) agar APK Android bisa langsung ditimpa tanpa uninstall.
 - **Keamanan `Engine.time_scale` & Audio:** Selalu pulihkan `Engine.time_scale = 1.0` dan `SfxManager.stop_spin_hum()` di `_exit_tree()` dan saat ronde selesai.
 
 ---
