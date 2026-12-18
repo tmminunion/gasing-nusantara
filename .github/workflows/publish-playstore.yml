@@ -4,42 +4,54 @@ on:
   workflow_dispatch:
     inputs:
       track:
-        description: 'Target track Google Play Store'
+        description: 'Target track Google Play Store (bisa satuan atau multi-track sekaligus)'
         required: true
-        default: 'internal'
+        default: 'alpha,beta,production'
         type: choice
         options:
-          - internal
+          - alpha,beta,production
           - alpha
           - beta
           - production
+          - internal
+          - internal,alpha,beta,production
       play_status:
-        description: 'Status rilis (pilih draft jika aplikasi di Play Console masih Draft)'
+        description: 'Status rilis (completed = rilis penuh; auto-fallback ke draft jika aplikasi masih Draft)'
         required: true
-        default: 'draft'
+        default: 'completed'
         type: choice
         options:
           - completed
           - draft
           - inProgress
+      user_fraction:
+        description: 'Fraksi staged rollout 0.01-0.99 (khusus jika play_status=inProgress)'
+        required: false
+        default: ''
+        type: string
       bump:
-        description: 'Kenaikan versi (pilih none untuk pakai versi saat ini, mis. 1.0.0 V1)'
+        description: 'Kenaikan versi & versionCode (disarankan patch agar versionCode selalu unik)'
         required: true
-        default: 'none'
+        default: 'patch'
         type: choice
         options:
-          - none
           - patch
           - minor
           - major
-      release_notes:
-        description: 'Catatan rilis Bahasa Indonesia (opsional)'
+          - none
+      release_notes_id:
+        description: 'Catatan rilis Bahasa Indonesia (kosongkan untuk catatan default Gasing Nusantara)'
+        required: false
+        default: ''
+        type: string
+      release_notes_en:
+        description: 'Release notes English en-US (leave blank for default Gasing Nusantara notes)'
         required: false
         default: ''
         type: string
 
 concurrency:
-  group: publish-gasing-playstore
+  group: publish-gasing-nusantara-playstore
   cancel-in-progress: false
 
 permissions:
@@ -49,6 +61,7 @@ permissions:
 env:
   GODOT_VERSION: 4.5.2-stable
   GODOT_TEMPLATE_DIR: 4.5.2.stable
+  PACKAGE_NAME: id.nufat.gasingnusantara
 
 jobs:
   publish-playstore:
@@ -60,10 +73,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Cek Sintaks GDScript
+      - name: Cek Sintaks GDScript & Publisher Script
         run: |
           python3 -m pip install --quiet "gdtoolkit==4.*"
           python3 tools/check_gd.py
+          node --check tools/playstore_publish.mjs
 
       - name: Setup Java 17 (Temurin)
         uses: actions/setup-java@v5
@@ -71,11 +85,23 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Hitung Versi & Build Code
+      - name: Hitung Versi & Build Code (Sinkron dengan Play Console)
         id: meta
         env:
           BUMP_KIND: ${{ inputs.bump }}
+          PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          PACKAGE_NAME: ${{ env.PACKAGE_NAME }}
         run: |
+          PLAY_MAX_CODE=0
+          if [ -n "$PLAY_STORE_SERVICE_ACCOUNT_JSON" ]; then
+            PLAY_MAX_CODE=$(node tools/playstore_publish.mjs --max-code 2>/dev/null || echo 0)
+            if ! [[ "$PLAY_MAX_CODE" =~ ^[0-9]+$ ]]; then
+              PLAY_MAX_CODE=0
+            fi
+          fi
+          echo "Play Console max versionCode: ${PLAY_MAX_CODE}"
+          export PLAY_MAX_CODE
+
           python3 - << 'PYEOF'
           import os, re, subprocess
           from pathlib import Path
@@ -85,8 +111,9 @@ jobs:
           m_code = re.search(r'^config/build_code=(\d+)', pg, re.M)
           maj, min_, pat = (int(m_ver.group(1)), int(m_ver.group(2)), int(m_ver.group(3))) if m_ver else (1, 0, 0)
           cur_code = int(m_code.group(1)) if m_code else 1
+          play_max_code = int(os.environ.get("PLAY_MAX_CODE", "0") or "0")
 
-          bump = os.environ.get("BUMP_KIND", "none").strip()
+          bump = os.environ.get("BUMP_KIND", "patch").strip()
           if bump == "none":
               next_code = cur_code
               next_ver = f"{maj}.{min_}.{pat}"
@@ -97,7 +124,7 @@ jobs:
                   mt = re.match(r'^play-v\d+\.\d+\.\d+\+(\d+)$', t.strip())
                   if mt:
                       max_tag_code = max(max_tag_code, int(mt.group(1)))
-              next_code = max(cur_code, max_tag_code) + 1
+              next_code = max(cur_code, max_tag_code, play_max_code) + 1
               if bump == "major":
                   maj, min_, pat = maj + 1, 0, 0
               elif bump == "minor":
@@ -111,7 +138,7 @@ jobs:
               out.write(f"version_name={next_ver}\n")
               out.write(f"version_code={next_code}\n")
               out.write(f"release_tag={tag}\n")
-          print(f"Resolved version: v{next_ver} (code {next_code}, tag {tag})")
+          print(f"Resolved version: v{next_ver} (code {next_code}, tag {tag}, play_max_code {play_max_code})")
           PYEOF
 
       - name: Cache Godot Engine & Android Export Templates
@@ -217,49 +244,33 @@ jobs:
           echo "aab_path=${OUT_AAB}" >> "$GITHUB_OUTPUT"
           echo "aab_name=${AAB_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Validate Play Store Credentials & Release Notes
-        id: play_prep
+      - name: Publish Signed AAB to Google Play (${{ inputs.track }})
+        id: play_publish
         env:
-          SA_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
-          RAW_NOTES: ${{ inputs.release_notes }}
+          PLAY_STORE_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          PACKAGE_NAME: ${{ env.PACKAGE_NAME }}
+          AAB_PATH: ${{ steps.export.outputs.aab_path }}
+          TRACKS: ${{ inputs.track }}
+          PLAY_STATUS: ${{ inputs.play_status }}
+          USER_FRACTION: ${{ inputs.user_fraction }}
+          RELEASE_NAME: "v${{ steps.meta.outputs.version_name }} (${{ steps.meta.outputs.version_code }})"
+          RELEASE_NOTES_ID: "${{ inputs.release_notes_id || 'Rilis Gasing Nusantara 3D — 11 gasing khas daerah gratis, 5 gelanggang asri, Adu Lempar Bareng Zona Emas, Serang/Tangkis Sempurna & 6 Gaya Jurus, Bengkel Paku & Tali, 100% offline & tanpa iklan!' }}"
+          RELEASE_NOTES_EN: "${{ inputs.release_notes_en || 'Gasing Nusantara 3D release — 11 free Indonesian spinning tops, 5 scenic arenas, Golden Zone Launch, Strike/Perfect Parry & 6 Signature Skills, Spike & Cord Workshop, 100% offline & ad-free!' }}"
+          AUTO_DRAFT_FALLBACK: 'true'
+          CHANGES_NOT_SENT_FOR_REVIEW: 'auto'
         run: |
-          if [ -z "$SA_JSON" ]; then
+          if [ -z "$PLAY_STORE_SERVICE_ACCOUNT_JSON" ]; then
             echo "::error::Secret PLAY_STORE_SERVICE_ACCOUNT_JSON belum diset di repo tmminunion/gasing-nusantara!"
             exit 1
           fi
-          if [ -n "$RAW_NOTES" ]; then
-            mkdir -p /tmp/play-whatsnew
-            printf '%s\n' "$RAW_NOTES" > /tmp/play-whatsnew/whatsnew-id
-            echo "has_notes=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_notes=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Publish AAB to Google Play (${{ inputs.track }} - with Release Notes)
-        if: steps.play_prep.outputs.has_notes == 'true'
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
-          packageName: id.nufat.gasingnusantara
-          releaseFiles: ${{ steps.export.outputs.aab_path }}
-          tracks: ${{ inputs.track }}
-          status: ${{ inputs.play_status }}
-          whatsNewDirectory: /tmp/play-whatsnew
-
-      - name: Publish AAB to Google Play (${{ inputs.track }})
-        if: steps.play_prep.outputs.has_notes == 'false'
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
-          packageName: id.nufat.gasingnusantara
-          releaseFiles: ${{ steps.export.outputs.aab_path }}
-          tracks: ${{ inputs.track }}
-          status: ${{ inputs.play_status }}
+          node tools/playstore_publish.mjs
 
       - name: Commit Bumped Version to main (jika bump != none)
         if: inputs.bump != 'none'
         run: |
           git checkout -- export_presets.cfg project.godot
+          git fetch origin main
+          git checkout -B main origin/main
           sed -i "s|^version/code=.*|version/code=${{ steps.meta.outputs.version_code }}|" export_presets.cfg
           sed -i "s|^version/name=.*|version/name=\"${{ steps.meta.outputs.version_name }}\"|" export_presets.cfg
           sed -i "s|^config/version=.*|config/version=\"${{ steps.meta.outputs.version_name }}\"|" project.godot
@@ -267,13 +278,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add project.godot export_presets.cfg
-          git commit -m "chore(release): bump Gasing Nusantara to v${{ steps.meta.outputs.version_name }} (code ${{ steps.meta.outputs.version_code }}) [skip ci]"
-          git pull --rebase origin main && git push origin HEAD:main
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): bump Gasing Nusantara to v${{ steps.meta.outputs.version_name }} (code ${{ steps.meta.outputs.version_code }}) [skip ci]"
+            git push origin HEAD:main
+          fi
 
       - name: Upload AAB Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GasingNusantara-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-${{ inputs.track }}-aab
+          name: GasingNusantara-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-aab
           path: ${{ steps.export.outputs.aab_path }}
           retention-days: 30
 
@@ -282,11 +295,13 @@ jobs:
         with:
           tag_name: ${{ steps.meta.outputs.release_tag }}
           name: Gasing Nusantara v${{ steps.meta.outputs.version_name }} (Code ${{ steps.meta.outputs.version_code }} · ${{ inputs.track }})
-          prerelease: ${{ inputs.track != 'production' }}
+          prerelease: ${{ !contains(inputs.track, 'production') }}
           body: |
-            Rilis **Gasing Nusantara** (`id.nufat.gasingnusantara`) ke Google Play Store.
+            Rilis **Gasing Nusantara** (`id.nufat.gasingnusantara`) ke Google Play Store via GitHub Actions.
             - Versi: `v${{ steps.meta.outputs.version_name }}` (`versionCode` `${{ steps.meta.outputs.version_code }}`)
-            - Track: `${{ inputs.track }}` (`${{ inputs.play_status }}`)
+            - Track: `${{ steps.play_publish.outputs.published_tracks || inputs.track }}`
+            - Status Play Console: `${{ steps.play_publish.outputs.effective_status || inputs.play_status }}`
+            - Edit ID: `${{ steps.play_publish.outputs.edit_id || '-' }}`
           files: ${{ steps.export.outputs.aab_path }}
 
       - name: Send Publish Notification to Telegram
@@ -295,8 +310,8 @@ jobs:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           JOB_STATUS: ${{ job.status }}
-          TRACK: "${{ inputs.track }}"
-          PLAY_STATUS: "${{ inputs.play_status }}"
+          TRACK: "${{ steps.play_publish.outputs.published_tracks || inputs.track }}"
+          PLAY_STATUS: "${{ steps.play_publish.outputs.effective_status || inputs.play_status }}"
           VER_NAME: "${{ steps.meta.outputs.version_name }}"
           VER_CODE: "${{ steps.meta.outputs.version_code }}"
           RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
@@ -304,7 +319,7 @@ jobs:
           if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then exit 0; fi
           if [ "$JOB_STATUS" = "cancelled" ]; then exit 0; fi
           if [ "$JOB_STATUS" = "success" ]; then
-            MSG=$(printf "🚀 Gasing Nusantara v%s (code %s) berhasil dikirim ke Google Play Store!\n🎯 Track: %s (%s)\n🔗 Run: %s" "$VER_NAME" "$VER_CODE" "$TRACK" "$PLAY_STATUS" "$RUN_URL")
+            MSG=$(printf "🌀 Gasing Nusantara v%s (code %s) berhasil diunggah ke Google Play Store!\n🎯 Track: %s (%s)\n🔗 Run: %s" "$VER_NAME" "$VER_CODE" "$TRACK" "$PLAY_STATUS" "$RUN_URL")
           else
             MSG=$(printf "❌ Publish Gasing Nusantara v%s (code %s) ke track %s GAGAL (status: %s).\n🔎 Log: %s" "$VER_NAME" "$VER_CODE" "$TRACK" "$JOB_STATUS" "$RUN_URL")
           fi
