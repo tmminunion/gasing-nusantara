@@ -1,6 +1,6 @@
 # PLAN — Gasing Nusantara 3D
 
-Panduan arsitektur, desain mekanik, aset 3D Sculta, dan roadmap pengembangan **Gasing Nusantara** (`id.nufat.gasingnusantara`) di **Godot 4.5 (`GL Compatibility`, 1280×720 Landscape 16:9)**.
+Panduan arsitektur, desain mekanik, **pipeline pemodelan 3D dengan Sculta**, dan roadmap pengembangan **Gasing Nusantara** (`id.nufat.gasingnusantara`) di **Godot 4.5 (`GL Compatibility`, 1280×720 Landscape 16:9)**.
 
 ---
 
@@ -13,22 +13,42 @@ Panduan arsitektur, desain mekanik, aset 3D Sculta, dan roadmap pengembangan **G
 
 ---
 
-## 2. Aset 3D Orisinal (Dipahat via Sculta MCP)
-Seluruh 9 model `.glb` di `assets/models/` dipahat secara parametrik dengan **Sculta MCP** (watertight `WT=ok NM=0`, sumbu putar `+Y`, ujung paku persis di `y = 0.0`, PBR material bawaan, total keseluruhan < 860 KB):
+## 2. Standar & Pipeline Pemodelan 3D dengan Sculta (Wajib)
+**Seluruh aset 3D di proyek ini wajib dipahat secara parametrik menggunakan Sculta MCP (`sculta` server: `tx`, `eval`, `inspect`, `export`) — tanpa aset eksternal pihak ketiga.**
 
-| File `.glb` | Model & Asal Daerah | Peran Gameplay |
-|---|---|---|
-| `gasing_panggal.glb` | **Gasing Panggal** (Jawa & Sunda) | Seimbang (*All-Rounder*), kayu nangka + sabuk jati + 6 pin kuningan |
-| `gasing_jantung.glb` | **Gasing Jantung** (Melayu Riau) | **Pemangkah Berat**, kayu merbau + simpai timah berpaku keling 12 |
-| `gasing_piring.glb` | **Gasing Piring Leper** (Kepri & Natuna) | **Raja Adu Uri**, cakram lebar + cincin kuningan luar + paku krom runcing |
-| `gasing_berembang.glb` | **Begasing Sasak** (Lombok NTB) | **Anti-Oleng / Defense**, kayu ulin gelap + cincin perunggu ganda + pita merah |
-| `gasing_pusaka.glb` | **Pusaka Surya Majapahit** (Legendaris) | Kayu eboni + ring surya emas 16-gigi (`gear`) + mahkota emas bertingkat |
-| `arena_gelanggang.glb` | **Gelanggang Tanah Liat Nusantara** | Lantai datar `y=0`, lingkaran Pasang (`r=2.05`), batas Ring-Out (`r=4.80`), bingkai kayu-rotan & 8 lentera batu |
-| `prop_candi_gate.glb` | **Gapura Candi Bentar** | Landmark latar belakang gelanggang |
-| `prop_pendopo_pillar.glb` | **Tiang Soko Guru Pendopo** | 4 pilar jati berumpak batu pengapit halaman |
-| `prop_target_bambu.glb` | **Target Bambu Pangkah** | Target jatuh untuk mode Latihan Pangkah |
+### A. Prinsip Teknis Sculta → Godot 4.5
+1. **Reset per Aset:** Selalu panggil `tx(action="reset")` sebelum memahat aset `.glb` baru agar scene tidak tercampur part dari model sebelumnya.
+2. **Mode Strict & Multi-Part:** Selalu jalankan `eval` dengan `strict: true` (menjamin `WT=ok NM=0` *watertight*) dan `scene: true` saat ekspor agar seluruh named part beserta material PBR-nya ikut terbawa dalam `.glb`.
+3. **Konversi Sumbu Otomatis (Z-up → Y-up):**
+   - Di skrip `Sculta-Pipe`, sumbu tegak adalah **`+Z`** (bidang lantai `XY`).
+   - Saat diekspor ke `.glb`, Sculta otomatis mengonversi ke standar glTF **`+Y` tegak** (bidang lantai `XZ`) — langsung cocok dengan Godot 4 tanpa perlu rotasi tambahan!
+4. **Kontrak Titik Pivot (`z = 0.0` → `y = 0.0`):**
+   - **Gasing:** Ujung bawah **paku (`paku`) wajib menyentuh `z = 0.0`**, sumbu simetri di `(0, 0)`, tinggi total `0.85m – 1.28m`, radius maksimum `0.45m – 0.64m`. Dengan begitu `TiltPivot` di Godot dapat oleng & rebah langsung berporos pada ujung paku.
+   - **Arena Gelanggang:** Permukaan atas tanah liat wajib datar persis di `z = 0.0` (lingkaran Pasang `r = 2.05m`, garis Ring-Out `r = 4.80m`, bingkai kayu `r = 5.52m – 6.26m`).
+   - **Prop Lingkungan:** Alas dasar prop wajib bertumpu di `z = 0.0`.
+5. **Aksen Radial Wajib pada Gasing (Keterbacaan RPM):**
+   - Karena gasing berputar cepat pada sumbu `+Y`, **setiap gasing wajib memiliki ornamen radial asimetris/berpola** (pin kuningan, rusuk perunggu, jari kipas kayu gelap, paku keling simpai, atau gigi surya `gear`) agar kecepatan putaran (*strobe* RPM) dan perlambatan oleng terbaca jelas secara visual.
+6. **Ekspor & Verifikasi Studio 4-View:**
+   - Ekspor simultan dalam 1 panggilan `eval`:
+     - `out: ["assets/models/<nama>.glb", "assets/previews/<nama>.png"]` (`view: "quad"`, `size: 768`, `scene: true`).
+   - Inspeksi gambar preview `.png` secara visual sebelum mendaftarkan model ke `scripts/GasingCatalog.gd`.
+   - `assets/previews/*` dikecualikan di `export_presets.cfg` agar ukuran APK Android tetap ringan.
 
-Preview 4-view hasil render studio Sculta disimpan di `assets/previews/*.png`.
+### B. Katalog 9 Aset 3D Sculta Saat Ini (`assets/models/`, total ~835 KB)
+
+| File `.glb` | Primitif Utama Sculta | Material PBR & Ciri Khas | Peran Gameplay |
+|---|---|---|---|
+| `gasing_panggal.glb` | `revolve` + `torus` + 6× `sphere`/`box` radial | Kayu nangka, sabuk jati gelap, 6 pin kuningan, paku baja | **Gasing Panggal** (Jawa & Sunda) — *All-Rounder* |
+| `gasing_jantung.glb` | `revolve` + simpai `revolve` + 12× `sphere` keling + 4× `box` | Kayu merbau tua, simpai timah berat, 12 paku keling emas | **Gasing Jantung** (Melayu Riau) — *Pemangkah Berat* |
+| `gasing_piring.glb` | `revolve` cakram (`r=0.63`) + `torus` gading + 8× `box` kipas | Kayu jati madu, cincin kuningan luar, paku baja krom runcing | **Gasing Piring Leper** (Kepri & Natuna) — *Raja Adu Uri* |
+| `gasing_berembang.glb` | `revolve` bertingkat + 2× `torus` perunggu + `pipe` + 6× `box` | Kayu ulin gelap, cincin perunggu ganda, lilit tenun merah | **Begasing Sasak** (Lombok NTB) — *Anti-Oleng / Defense* |
+| `gasing_pusaka.glb` | `revolve` + `gear(16)` surya + 2× `torus` + 8× `box` + mahkota | Kayu eboni kilap, merah keraton, ring surya emas 16-gigi | **Pusaka Surya Majapahit** — *Legendaris* |
+| `arena_gelanggang.glb` | `cyl` + `pipe` kapur + `revolve` bingkai + 12× `torus` + 8× lentera | Tanah liat, kapur kuning/putih, bambu-rotan, batu andesit, lentera emissive | **Gelanggang Tanah Liat Nusantara** (`y = 0.0`) |
+| `prop_candi_gate.glb` | `union` berundak `box` + `bevel` alas + `cone` puncak emas | Bata merah Majapahit, batu candi, puncak emas | **Gapura Candi Bentar** (landmark latar belakang) |
+| `prop_pendopo_pillar.glb` | `revolve` umpak + `cyl` tiang + 2× `torus` + `box` mahkota | Batu umpak, kayu jati tua, cincin kuningan | **Tiang Soko Guru Pendopo** (4 pilar pengapit) |
+| `prop_target_bambu.glb` | `revolve` ruas bambu + `pipe` kain merah + `torus` rotan | Bambu hijau, pita kain merah, ikat rotan | **Target Bambu Pangkah** (mode Latihan Pangkah) |
+
+Preview 4-view studio Sculta tersimpan di `assets/previews/*.png`.
 
 ---
 
@@ -55,11 +75,17 @@ Preview 4-view hasil render studio Sculta disimpan di `assets/previews/*.png`.
 
 ---
 
-## 5. Rencana Pengembangan Berikutnya
-- **Fase 2 (Polish & Mekanik Lanjutan):**
-  - Tambahkan visual **Tali Melilit 3D** animasi di leher gasing saat tombol *Tarik Tali* ditahan + suara dengung putaran (*spin hum*) dinamis mengikuti RPM.
-  - Tambahkan 2 jenis gasing daerah lagi via Sculta (**Gasing Begasing Kalimantan** & **Gasing Borobudur/Bali**).
-  - Tambahkan *Export Presets Android* + GitHub Actions CI/CD `.github/workflows/build-apk.yml` untuk build APK otomatis ke GitHub Releases.
+## 5. Rencana Pengembangan Berikutnya (Termasuk Ekspansi Aset Sculta)
+- **Fase 2 (Polish, Audio Dinamis & Aset Sculta Baru):**
+  - **Pahat Gasing Baru via Sculta:**
+    - `gasing_dayak.glb` (**Begasing Dayak Kalimantan** — kayu belian berukir perisai radial + ring tembaga).
+    - `gasing_bambu.glb` (**Gasing Bambu Berbunyi / Gasing Dengung** — ruas bambu berlubang angin `cut` untuk resonansi khas).
+    - `gasing_barong.glb` (**Gasing Ukiran Bali / Cakra** — mahkota cakra perunggu `gear` + aksen merah-emas).
+  - **Pahat Prop Lingkungan & Mekanik Baru via Sculta:**
+    - `prop_tali_gulung.glb` (gulungan tali lilitan 3D di dekat kamera saat menahan *Tarik Tali*).
+    - `prop_atap_joglo.glb` & `prop_bangku_bambu.glb` (pelengkap latar halaman kampung & pendopo).
+    - **Modular Paku 3D (`.glb` terpisah via Sculta):** ganti bentuk ujung paku (`besi_tumpul`, `baja_runcing`, `kuningan_tempa`) tampil nyata secara visual di Bengkel & Arena!
+  - Tambahkan **Spin Hum** (suara dengung putaran gasing real-time mengikuti RPM) dan kalibrasi sensitivitas drag di perangkat Android.
 - **Fase 3 (Mabar & Kompetitif):**
   - Mode *Pass & Play* 2 Pemain di 1 HP (giliran Pasang vs Pemangkah).
-  - Papan Peringkat Rekor *Adu Uri* & Turnamen Harian.
+  - Papan Peringkat Rekor *Adu Uri*, Turnamen Harian, & DLC Koleksi Gasing Sculta.
